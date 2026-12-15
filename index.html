@@ -74,6 +74,23 @@
   .estado-datos { display:flex; gap:22px; margin:0; }
   .estado-datos dt { font-size:12px; color:var(--suave); text-transform:uppercase; letter-spacing:.04em; }
   .estado-datos dd { margin:2px 0 0; font-size:17px; font-weight:700; }
+  .estado-datos dd.con-boton { display:flex; align-items:center; gap:8px; }
+  button.mini { padding:3px 10px; font-size:12px; border-radius:5px; }
+  dialog { background:var(--tarjeta); color:var(--texto); border:1px solid var(--borde); border-radius:10px; padding:22px; width:min(440px, 92vw); font-family:var(--f-din); }
+  dialog::backdrop { background:rgba(0,0,0,.55); }
+  dialog h3 { margin:0 0 4px; font-size:19px; font-family:var(--f-din); font-weight:700; }
+  dialog p, dialog .ayuda { font-family:var(--f-roboto); font-size:13px; color:var(--suave); line-height:1.45; margin:6px 0 14px; }
+  dialog label { display:block; font-size:12px; color:var(--suave); text-transform:uppercase; letter-spacing:.04em; margin-bottom:5px; }
+  dialog input[type=number] { width:110px; padding:8px 10px; font-size:16px; font-family:inherit; color:var(--texto); background:var(--fondo);
+                              border:1px solid var(--borde); border-radius:6px; }
+  dialog input[type=number]:focus-visible, button:focus-visible { outline:2px solid var(--prior); outline-offset:2px; }
+  .fila-frec { display:flex; align-items:center; gap:12px; margin:12px 0 6px; }
+  .fila-frec .equiv { font-family:var(--f-roboto); font-size:13px; color:var(--suave); }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  button.chip { padding:5px 12px; }
+  button.chip.sel { border-color:var(--prior); color:var(--prior); font-weight:700; }
+  .f-error { color:var(--alerta); font-family:var(--f-roboto); font-size:13px; min-height:18px; margin:8px 0 0; }
+  .f-acciones { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
   .tarjetas { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin-bottom:20px; }
   .tarjeta { background:var(--tarjeta); border:1px solid var(--borde); border-radius:8px; padding:14px 16px; }
   .tarjeta .t { font-size:12px; color:var(--suave); text-transform:uppercase; letter-spacing:.04em; }
@@ -128,7 +145,7 @@
     <dl class="estado-datos">
       <div><dt>Última consulta</dt><dd id="e-ultima">–</dd></div>
       <div><dt>Próxima consulta</dt><dd id="e-proxima">–</dd></div>
-      <div><dt>Frecuencia</dt><dd id="e-cada">–</dd></div>
+      <div><dt>Frecuencia</dt><dd class="con-boton"><span id="e-cada">–</span> <button type="button" class="sec mini" id="btn-editar" onclick="abrirFrecuencia()">Editar</button></dd></div>
     </dl>
   </section>
 
@@ -158,6 +175,31 @@
   </div>
 </main>
 
+<dialog id="dlg-frec" aria-labelledby="f-titulo">
+  <form onsubmit="guardarFrecuencia(event)">
+    <h3 id="f-titulo">Frecuencia de actualización</h3>
+    <p>Cada cuánto tiempo el portal consulta el consumo a Starlink. El cambio se guarda y sigue vigente aunque reinicies el portal.</p>
+    <label>Opciones rápidas</label>
+    <div class="chips" id="f-chips">
+      <button type="button" class="sec chip" data-m="5">5 min</button>
+      <button type="button" class="sec chip" data-m="15">15 min</button>
+      <button type="button" class="sec chip" data-m="30">30 min</button>
+      <button type="button" class="sec chip" data-m="60">1 hora</button>
+      <button type="button" class="sec chip" data-m="180">3 horas</button>
+    </div>
+    <div class="fila-frec">
+      <div><label for="f-min">Minutos</label><input type="number" id="f-min" min="5" max="1440" step="1" required></div>
+      <span class="equiv" id="f-equiv"></span>
+    </div>
+    <div class="ayuda" style="margin:4px 0 0">Mínimo 5 minutos y máximo 24 horas. Starlink tarda en reflejar el consumo, así que intervalos muy cortos no suelen traer datos nuevos.</div>
+    <div class="f-error" id="f-error" role="alert"></div>
+    <div class="f-acciones">
+      <button type="button" class="sec" onclick="$('dlg-frec').close()">Cancelar</button>
+      <button type="submit">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
 const $ = id => document.getElementById(id);
 const gb = n => (n >= 100 ? n.toFixed(0) : n.toFixed(1)) + ' GB';
@@ -178,7 +220,37 @@ const TEXTOS = {
   demo:           ['Modo demo', 'Estos datos son inventados. Falta configurar las credenciales de Starlink en el archivo configuracion.txt.'],
   esperando:      ['Esperando la primera consulta', 'En unos segundos aparecerán los datos.']
 };
+let frecuenciaActual = 30;
+function duracion(m) {
+  if (m < 60) return m + ' min';
+  const hh = Math.floor(m / 60), mm = m % 60;
+  return hh + (hh === 1 ? ' hora' : ' horas') + (mm ? ' ' + mm + ' min' : '');
+}
+function marcarChips() {
+  const v = parseInt($('f-min').value, 10);
+  document.querySelectorAll('#f-chips .chip').forEach(c => c.classList.toggle('sel', parseInt(c.dataset.m, 10) === v));
+  $('f-equiv').textContent = isNaN(v) ? '' : '= ' + duracion(v);
+}
+function abrirFrecuencia() {
+  $('f-min').value = frecuenciaActual; $('f-error').textContent = ''; marcarChips();
+  $('dlg-frec').showModal(); $('f-min').focus(); $('f-min').select();
+}
+async function guardarFrecuencia(ev) {
+  ev.preventDefault();
+  const v = parseInt($('f-min').value, 10);
+  if (isNaN(v) || v < 5 || v > 1440) { $('f-error').textContent = 'Escribe un número entre 5 y 1440 minutos.'; return; }
+  try {
+    const r = await fetch('api/frecuencia', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ minutos: v }) });
+    const j = await r.json();
+    if (!r.ok) { $('f-error').textContent = j.mensaje || 'No se pudo guardar.'; return; }
+  } catch (e) { $('f-error').textContent = 'No se pudo conectar con el portal.'; return; }
+  $('dlg-frec').close(); await cargar();
+}
+document.querySelectorAll('#f-chips .chip').forEach(c => c.addEventListener('click', () => { $('f-min').value = c.dataset.m; marcarChips(); }));
+$('f-min').addEventListener('input', marcarChips);
+
 function pintarEstado(est) {
+  frecuenciaActual = est.cada_minutos;
   const nivel = TEXTOS[est.nivel] ? est.nivel : 'esperando';
   $('estado').dataset.nivel = nivel;
   $('e-titulo').textContent = TEXTOS[nivel][0];
@@ -187,7 +259,7 @@ function pintarEstado(est) {
   $('e-ultima').textContent = est.demo ? 'datos de ejemplo' : minutos(est.minutos_desde_actualizacion);
   const prox = est.minutos_hasta_proxima;
   $('e-proxima').textContent = prox === null ? '–' : (prox <= 0 ? 'en curso' : 'en ' + prox + ' min');
-  $('e-cada').textContent = 'cada ' + est.cada_minutos + ' min';
+  $('e-cada').textContent = 'cada ' + duracion(est.cada_minutos);
 }
 
 async function cargar() {
@@ -196,7 +268,7 @@ async function cargar() {
   $('titulo').textContent = 'Consumo de internet Starlink – ' + est.sitio;
   pintarEstado(est);
   $('actualizado').textContent = est.ultima_actualizacion
-    ? 'Última actualización: ' + new Date(est.ultima_actualizacion).toLocaleString('es-HN') + ' (se consulta cada ' + est.cada_minutos + ' min)'
+    ? 'Última actualización: ' + new Date(est.ultima_actualizacion).toLocaleString('es-HN') + ' (se consulta cada ' + duracion(est.cada_minutos) + ')'
     : 'Aún sin datos';
 
   if (!res.sin_datos) {

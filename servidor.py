@@ -68,6 +68,9 @@ ABRIR_NAVEGADOR = os.environ.get("ABRIR_NAVEGADOR", "1") != "0"
 FUENTES_WEB = os.environ.get("FUENTES_WEB", "").lower() in ("1", "si", "sí", "true")  # Roboto desde Google Fonts
 DEMO = os.environ.get("DEMO", "").lower() in ("1", "si", "sí", "true") or not (CLIENT_ID and CLIENT_SECRET)
 
+FRECUENCIA_MIN, FRECUENCIA_MAX = 5, 1440
+FRECUENCIA = MINUTOS  # minutos entre consultas; se puede cambiar desde el panel (botón Editar)
+
 DB_RUTA = CARPETA / ("datos_demo.db" if DEMO else "datos.db")
 DB_LOCK = threading.Lock()
 
@@ -103,6 +106,19 @@ def get_estado(clave, defecto=None):
     with DB_LOCK, conectar() as con:
         fila = con.execute("SELECT valor FROM estado WHERE clave=?", (clave,)).fetchone()
     return fila["valor"] if fila else defecto
+
+
+def cargar_frecuencia():
+    global FRECUENCIA
+    guardada = get_estado("frecuencia_min")
+    if guardada and guardada.isdigit() and FRECUENCIA_MIN <= int(guardada) <= FRECUENCIA_MAX:
+        FRECUENCIA = int(guardada)
+
+
+def guardar_frecuencia(minutos):
+    global FRECUENCIA
+    FRECUENCIA = minutos
+    set_estado("frecuencia_min", str(minutos))
 
 
 # ---------------------------------------------------------------- API de Starlink
@@ -249,8 +265,11 @@ def bucle_colector():
     while True:
         ok, msg = actualizar()
         print(f"[{datetime.now():%H:%M:%S}] {'OK' if ok else 'ERROR'}: {msg}", flush=True)
-        _hay_trabajo.wait(MINUTOS * 60)
         _hay_trabajo.clear()
+        inicio = time.time()
+        while not _hay_trabajo.wait(5):  # revisa cada 5 s por si cambió la frecuencia
+            if time.time() - inicio >= FRECUENCIA * 60:
+                break
 
 
 # ---------------------------------------------------------------- consultas para la API propia
@@ -342,16 +361,17 @@ def estado():
         nivel = "error"
     elif desde_ok is None:
         nivel = "esperando"
-    elif desde_ok > MINUTOS * 2 + 5:
+    elif desde_ok > FRECUENCIA * 2 + 5:
         nivel = "desactualizado"
     else:
         nivel = "ok"
     base = desde_intento if desde_intento is not None else desde_ok
     return {
         "sitio": SITIO, "demo": DEMO, "nivel": nivel,
-        "ultima_actualizacion": ultima, "ultimo_error": error, "cada_minutos": MINUTOS,
+        "ultima_actualizacion": ultima, "ultimo_error": error, "cada_minutos": FRECUENCIA,
+        "frecuencia_min": FRECUENCIA_MIN, "frecuencia_max": FRECUENCIA_MAX,
         "minutos_desde_actualizacion": None if desde_ok is None else round(desde_ok, 1),
-        "minutos_hasta_proxima": None if base is None else max(0, math.ceil(MINUTOS - base)),
+        "minutos_hasta_proxima": None if base is None else max(0, math.ceil(FRECUENCIA - base)),
     }
 
 
@@ -430,12 +450,29 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta == "/api/actualizar":
             ok, msg = actualizar()
             self.responder(200 if ok else 502, {"ok": ok, "mensaje": msg})
+        elif ruta == "/api/frecuencia":
+            try:
+                largo = int(self.headers.get("Content-Length") or 0)
+                if largo > 1024:
+                    raise ValueError
+                minutos = json.loads(self.rfile.read(largo) or b"{}").get("minutos")
+                if isinstance(minutos, bool) or not isinstance(minutos, int):
+                    raise ValueError
+            except (ValueError, TypeError, AttributeError):
+                self.responder(400, {"ok": False, "mensaje": "Se esperaba un número entero de minutos."})
+                return
+            if not FRECUENCIA_MIN <= minutos <= FRECUENCIA_MAX:
+                self.responder(400, {"ok": False, "mensaje": f"La frecuencia debe estar entre {FRECUENCIA_MIN} y {FRECUENCIA_MAX} minutos."})
+                return
+            guardar_frecuencia(minutos)
+            self.responder(200, {"ok": True, "minutos": minutos})
         else:
             self.responder(404, {"error": "No encontrado"})
 
 
 def principal():
     iniciar_db()
+    cargar_frecuencia()
     threading.Thread(target=bucle_colector, daemon=True).start()
     servidor = ThreadingHTTPServer((HOST, PUERTO), Manejador)
     url = f"http://localhost:{PUERTO}{PREFIJO}/"
@@ -445,7 +482,7 @@ def principal():
     if DEMO:
         print(" *** MODO DEMO: datos inventados (faltan las credenciales en configuracion.txt) ***")
     else:
-        print(f" Consultando Starlink cada {MINUTOS} minutos.")
+        print(f" Consultando Starlink cada {FRECUENCIA} minutos (se cambia desde el panel con el botón Editar).")
     print(" Para detenerlo presiona Ctrl+C o cierra esta ventana.")
     print("=" * 60, flush=True)
     if ABRIR_NAVEGADOR:
