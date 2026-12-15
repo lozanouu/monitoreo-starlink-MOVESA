@@ -16,6 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+import caidas
 import informe
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,6 +27,7 @@ CARPETA = Path(__file__).resolve().parent
 # URLs oficiales de Starlink (se pueden cambiar con variables de entorno para pruebas)
 TOKEN_URL = os.environ.get("STARLINK_TOKEN_URL", "https://starlink.com/api/auth/connect/token")
 USO_URL = os.environ.get("STARLINK_USO_URL", "https://starlink.com/api/public/v2/data-usage/query")
+TELEMETRIA_URL = os.environ.get("STARLINK_TELEMETRIA_URL", "https://starlink.com/api/public/v2/telemetry/stream")
 
 
 # ---------------------------------------------------------------- configuración
@@ -81,6 +83,7 @@ FRECUENCIA = MINUTOS  # minutos entre consultas; se puede cambiar desde el panel
 DB_RUTA = CARPETA / ("datos_demo.db" if DEMO else "datos.db")
 DB_LOCK = threading.Lock()
 INFORMES_DIR = CARPETA / ("informes_demo" if DEMO else "informes")  # informes Excel archivados (periodos cerrados)
+DIAS_CAIDAS = 200  # cuánto historial de minutos se conserva para las caídas
 MAX_PERIODOS = 6  # cuántos periodos se muestran y se conservan archivados
 
 
@@ -102,6 +105,8 @@ def iniciar_db():
                 linea TEXT, inicio TEXT, fin TEXT, prioridad_gb REAL, estandar_gb REAL,
                 nofact_gb REAL, limite_gb REAL, plan TEXT, PRIMARY KEY(linea, inicio));
             CREATE TABLE IF NOT EXISTS estado(clave TEXT PRIMARY KEY, valor TEXT);
+            CREATE TABLE IF NOT EXISTS caida_min(
+                minuto TEXT PRIMARY KEY, n INTEGER, perdida REAL, latencia REAL, silencios INTEGER);
             """
         )
 
@@ -277,6 +282,9 @@ def actualizar():
         set_estado("ultimo_intento", datetime.now(timezone.utc).isoformat(timespec="seconds"))
         resultados = generar_demo() if DEMO else consultar_api()
         guardar_resultados(resultados)
+        if DEMO:
+            llenar_demo_caidas()
+        limpiar_minutos()
         set_estado("ultima_actualizacion", datetime.now(timezone.utc).isoformat(timespec="seconds"))
         set_estado("ultimo_error", "")
         try:
@@ -292,6 +300,108 @@ def actualizar():
         return False, str(e)
     finally:
         _actualizando.release()
+
+
+# ---------------------------------------------------------------- caídas (telemetría)
+def registrar_minutos(por_minuto, silencio_en=None):
+    """Suma muestras de telemetría a su minuto. `silencio_en`: minuto en el que una consulta salió vacía."""
+    with DB_LOCK, conectar() as con:
+        sql = ("INSERT INTO caida_min(minuto,n,perdida,latencia,silencios) VALUES(?,?,?,?,?) "
+               "ON CONFLICT(minuto) DO UPDATE SET n=n+excluded.n, perdida=perdida+excluded.perdida, "
+               "latencia=latencia+excluded.latencia, silencios=silencios+excluded.silencios")
+        for minuto, (n, perdida, latencia, _) in por_minuto.items():
+            con.execute(sql, (minuto, n, perdida, latencia, 0))
+        if silencio_en:
+            con.execute(sql, (silencio_en, 0, 0.0, 0.0, 1))
+
+
+def limpiar_minutos():
+    limite = (datetime.now(timezone.utc) - timedelta(days=DIAS_CAIDAS)).strftime(caidas.FMT)
+    with DB_LOCK, conectar() as con:
+        con.execute("DELETE FROM caida_min WHERE minuto < ?", (limite,))
+
+
+def llenar_demo_caidas():
+    """Modo demo: inventa minutos de telemetría (con caídas ocasionales) hasta este momento."""
+    ahora = datetime.now(timezone.utc).replace(tzinfo=None, second=0, microsecond=0)
+    with DB_LOCK, conectar() as con:
+        ultimo = con.execute("SELECT MAX(minuto) m FROM caida_min").fetchone()["m"]
+        desde = caidas.a_dt(ultimo) + timedelta(minutes=1) if ultimo else ahora - timedelta(days=70)
+        if desde > ahora:
+            return
+        filas = caidas.generar_demo(desde, ahora + timedelta(minutes=1))
+        con.executemany("INSERT OR REPLACE INTO caida_min VALUES(?,?,?,?,?)", filas)
+
+
+def bucle_telemetria():
+    """Lee la telemetría de la antena sin parar (Starlink solo la guarda 8 horas, por eso hay que ir guardándola)."""
+    if DEMO:
+        return
+    while True:
+        inicio = time.time()
+        try:
+            token = obtener_token()
+            cab = {"Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json"}
+            j = pedir(TELEMETRIA_URL, json.dumps({"batchSize": 1000, "maxLingerMs": 15000}).encode(), cab)
+            por_minuto = caidas.parsear_stream(j)
+            espero_completo = time.time() - inicio >= 10  # la consulta esperó sus 15 s y no llegó nada
+            vacio = caidas.minuto_de(datetime.now(timezone.utc)) if (not por_minuto and espero_completo) else None
+            registrar_minutos(por_minuto, vacio)
+            set_estado("telemetria_error", "")
+            set_estado("telemetria_ultima", datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        except ErrorAPI as e:
+            msg = str(e)
+            if "HTTP 401" in msg:
+                _token["valor"] = None  # token vencido: se pide otro en el siguiente intento
+            set_estado("telemetria_error", msg)
+            time.sleep(300 if "HTTP 403" in msg else 30)
+        except Exception as e:
+            set_estado("telemetria_error", f"Error inesperado: {e}")
+            time.sleep(30)
+        time.sleep(max(0.0, 5 - (time.time() - inicio)))  # nunca más de ~12 consultas por minuto
+
+
+def estado_telemetria():
+    if DEMO:
+        return {"nivel": "demo", "mensaje": "Datos de ejemplo: las caídas son inventadas."}
+    err = get_estado("telemetria_error", "")
+    desde = _minutos_desde(get_estado("telemetria_ultima"))
+    if "HTTP 403" in err:
+        return {"nivel": "sin_permiso", "mensaje": "Falta el permiso Device telemetry (View) en la cuenta de servicio de Starlink.",
+                "detalle": err}
+    if err:
+        return {"nivel": "error", "mensaje": "No se pudo leer la telemetría de la antena. Se reintenta sola.", "detalle": err}
+    if desde is None:
+        return {"nivel": "esperando", "mensaje": "Esperando los primeros datos de la antena."}
+    if desde > 5:
+        return {"nivel": "error", "mensaje": "Hace más de 5 minutos que no llegan datos de la antena.", "detalle": ""}
+    return {"nivel": "ok", "mensaje": "Leyendo la telemetría de la antena."}
+
+
+def _a_local(dt_utc):
+    return dt_utc.replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
+
+
+def _local_a_utc(d):
+    """Medianoche local de la fecha `d` -> datetime UTC sin zona."""
+    return datetime.combine(d, datetime.min.time()).astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def caidas_periodo(inicio_txt, fin_txt):
+    """Caídas de un periodo (28 a 28) en hora local, o None si no hay minutos monitoreados."""
+    desde, hasta = _local_a_utc(a_fecha(inicio_txt)), _local_a_utc(a_fecha(fin_txt) + timedelta(days=1))
+    ahora = datetime.now(timezone.utc)
+    with DB_LOCK, conectar() as con:
+        filas = [(f["minuto"], f["n"], f["perdida"], f["silencios"]) for f in con.execute(
+            "SELECT minuto,n,perdida,silencios FROM caida_min WHERE minuto >= ? AND minuto < ? ORDER BY minuto",
+            (desde.strftime(caidas.FMT), hasta.strftime(caidas.FMT)))]
+    eventos, monitoreados = caidas.calcular_eventos(filas, ahora)
+    if not monitoreados:
+        return None
+    transcurrido = max(1, int((min(ahora.replace(tzinfo=None), hasta) - desde).total_seconds() // 60))
+    for e in eventos:
+        e["inicio"], e["fin"] = _a_local(e["inicio"]), _a_local(e["fin"])
+    return {"eventos": eventos, "resumen": caidas.resumir(eventos, monitoreados, transcurrido)}
 
 
 def bucle_colector():
@@ -452,6 +562,7 @@ def datos_informe(inicio_txt):
         filas.append((d, p or 0, e or 0, n or 0))
         d += timedelta(days=1)
     return {
+        "caidas": caidas_periodo(inicio_txt, fin_txt),
         "sitio": SITIO, "inicio": inicio, "fin": fin, "hoy": hoy_, "filas": filas, "limite_gb": LIMITE_GB,
         "previos": [(a_fecha(x["inicio"]), a_fecha(x["fin"] or x["inicio"]), x["p"] or 0, x["s"] or 0, x["n"] or 0) for x in previos],
     }
@@ -559,6 +670,21 @@ class Manejador(BaseHTTPRequestHandler):
             self.responder(200, ciclos())
         elif ruta == "/api/estado":
             self.responder(200, estado())
+        elif ruta == "/api/caidas":
+            lista = {c["inicio"]: c for c in ciclos()}
+            inicio_txt = params.get("inicio", [next(iter(lista), None)])[0]
+            if inicio_txt not in lista:
+                self.responder(200, {"estado": estado_telemetria(), "hay_datos": False})
+                return
+            c = lista[inicio_txt]
+            r = caidas_periodo(c["inicio"], c["fin"])
+            eventos = sorted((r or {"eventos": []})["eventos"], key=lambda e: e["inicio"], reverse=True)
+            self.responder(200, {
+                "estado": estado_telemetria(), "hay_datos": r is not None, "inicio": c["inicio"], "fin": c["fin"],
+                "resumen": r["resumen"] if r else None, "total_eventos": len(eventos),
+                "eventos": [{"inicio": e["inicio"].strftime("%Y-%m-%d %H:%M"), "fin": e["fin"].strftime("%Y-%m-%d %H:%M"),
+                             "minutos": e["minutos"], "tipo": e["tipo"], "en_curso": e["en_curso"]} for e in eventos[:30]],
+            })
         elif ruta == "/api/informe":
             inicio_txt = params.get("inicio", [None])[0]
             if inicio_txt is None:  # sin parámetro: el periodo más reciente
@@ -614,6 +740,7 @@ def principal():
     iniciar_db()
     cargar_frecuencia()
     threading.Thread(target=bucle_colector, daemon=True).start()
+    threading.Thread(target=bucle_telemetria, daemon=True).start()
     servidor = ThreadingHTTPServer((HOST, PUERTO), Manejador)
     url = f"http://localhost:{PUERTO}{PREFIJO}/"
     print("=" * 60)

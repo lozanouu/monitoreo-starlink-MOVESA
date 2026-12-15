@@ -102,6 +102,14 @@
   .tarjeta .d2 { font-family:var(--f-roboto); font-size:12px; color:var(--suave); margin-top:6px; }
   .acciones-panel { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
   .acciones-panel h2 { margin:0; }
+  .cai-aviso { font-family:var(--f-roboto); font-size:13px; line-height:1.45; padding:10px 12px; border-radius:6px; margin:0 0 12px;
+               background:var(--demo-fondo); color:var(--demo-texto); }
+  .cai-aviso:empty { display:none; } .cai-aviso.err { background:var(--err-fondo); color:var(--alerta); }
+  .mini-tarjetas { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:14px; }
+  .mini-tarjetas .tarjeta .v { font-size:22px; }
+  #panel-caidas th, #panel-caidas td { text-align:left; }
+  .etiqueta { display:inline-block; padding:1px 8px; border-radius:10px; font-family:var(--f-roboto); font-size:11px; border:1px solid var(--borde); color:var(--suave); }
+  .etiqueta.vivo { border-color:var(--alerta); color:var(--alerta); }
   .tabla-ancha { overflow-x:auto; }
   #tabla-ciclos td:first-child { white-space:nowrap; }
   td small { display:block; font-family:var(--f-roboto); font-size:11px; color:var(--suave); }
@@ -180,6 +188,25 @@
       <span><i style="background:var(--nofact)"></i>No facturable</span>
     </div>
     <div id="lienzo-caja"><canvas id="grafica"></canvas><div id="tip"></div></div>
+  </div>
+
+  <div class="panel" id="panel-caidas">
+    <div class="acciones-panel">
+      <h2>Caídas del servicio</h2>
+      <span class="sub" id="cai-periodo"></span>
+    </div>
+    <div class="cai-aviso" id="cai-aviso"></div>
+    <div id="cai-cuerpo">
+      <div class="mini-tarjetas">
+        <div class="tarjeta"><div class="t">Caídas en el periodo</div><div class="v" id="cai-n">–</div><div class="d">2 minutos o más seguidos</div></div>
+        <div class="tarjeta"><div class="t">Tiempo sin servicio</div><div class="v" id="cai-t">–</div><div class="d" id="cai-t-d"></div></div>
+        <div class="tarjeta"><div class="t">Disponibilidad</div><div class="v" id="cai-disp">–</div><div class="d" id="cai-disp-d"></div></div>
+        <div class="tarjeta"><div class="t">Caída más larga</div><div class="v" id="cai-max">–</div><div class="d">en el periodo</div></div>
+      </div>
+      <div class="tabla-ancha"><table><thead><tr><th>Inicio</th><th>Fin</th><th>Duración</th><th>Tipo</th></tr></thead>
+      <tbody id="tabla-caidas"></tbody></table></div>
+      <div class="sub" id="cai-pie" style="margin-top:8px"></div>
+    </div>
   </div>
 
   <div class="panel">
@@ -280,6 +307,38 @@ async function descargarInforme(inicio, boton) {
   boton.disabled = false; boton.textContent = txt;
 }
 
+function dur(min) {
+  if (min < 60) return min + ' min';
+  const h = Math.floor(min / 60), m = min % 60;
+  return h + ' h' + (m ? ' ' + m + ' min' : '');
+}
+const TIPO_CAIDA = { perdida: 'Pérdida de conexión', sin_senal: 'Antena sin señal', mixto: 'Mixto' };
+function pintarCaidas(c) {
+  const aviso = $('cai-aviso'), est = c.estado || {};
+  aviso.className = 'cai-aviso' + (est.nivel === 'sin_permiso' || est.nivel === 'error' ? ' err' : '');
+  let texto = est.nivel === 'ok' ? '' : (est.mensaje || '');
+  if (est.nivel === 'sin_permiso') texto += ' Entra a la cuenta de servicio en Starlink, activa Device telemetry en modo lectura y reinicia el portal. Si no deja editarla, crea otra cuenta con ese permiso y cambia el Client ID y el Client Secret en configuracion.txt.';
+  aviso.textContent = texto;
+  $('cai-cuerpo').style.display = c.hay_datos ? '' : 'none';
+  if (!c.hay_datos) {
+    if (est.nivel === 'ok' || est.nivel === 'esperando') aviso.textContent = (texto ? texto + ' ' : '') + 'Las caídas se empiezan a medir desde que el portal recibe datos de la antena; aún no hay minutos registrados en este periodo.';
+    return;
+  }
+  const r = c.resumen;
+  $('cai-periodo').textContent = c.inicio + ' al ' + c.fin;
+  $('cai-n').textContent = r.cantidad;
+  $('cai-t').textContent = r.minutos_caido ? dur(r.minutos_caido) : '0 min';
+  $('cai-t-d').textContent = r.cantidad ? 'promedio ' + dur(Math.round(r.minutos_caido / r.cantidad)) + ' por caída' : 'sin caídas';
+  $('cai-disp').textContent = r.disponibilidad === null ? '–' : r.disponibilidad.toFixed(2) + '%';
+  $('cai-disp-d').textContent = 'medido en ' + dur(r.monitoreados_min);
+  $('cai-max').textContent = r.mayor_min ? dur(r.mayor_min) : '–';
+  $('tabla-caidas').innerHTML = c.eventos.length ? c.eventos.map(e =>
+    `<tr><td>${e.inicio}</td><td>${e.en_curso ? '<span class="etiqueta vivo">Sigue en curso</span>' : e.fin}</td><td>${dur(e.minutos)}</td><td>${TIPO_CAIDA[e.tipo] || e.tipo}</td></tr>`).join('')
+    : '<tr><td colspan="4" style="text-align:center;color:var(--suave)">Sin caídas registradas en este periodo.</td></tr>';
+  $('cai-pie').textContent = (c.total_eventos > c.eventos.length ? 'Se muestran las ' + c.eventos.length + ' más recientes de ' + c.total_eventos + '. ' : '') +
+    'Cobertura del monitoreo: ' + r.cobertura + '% del periodo (si es menor a 100%, el portal estuvo apagado y esos minutos no se pudieron medir).';
+}
+
 function pintarEstado(est) {
   frecuenciaActual = est.cada_minutos;
   const nivel = TEXTOS[est.nivel] ? est.nivel : 'esperando';
@@ -294,8 +353,8 @@ function pintarEstado(est) {
 }
 
 async function cargar() {
-  const [est, res, dia, cic] = await Promise.all([
-    json('api/estado'), json('api/resumen'), json('api/diario?dias=45'), json('api/ciclos')]);
+  const [est, res, dia, cic, cai] = await Promise.all([
+    json('api/estado'), json('api/resumen'), json('api/diario?dias=45'), json('api/ciclos'), json('api/caidas')]);
   $('titulo').textContent = 'Consumo de internet Starlink – ' + est.sitio;
   pintarEstado(est);
   $('actualizado').textContent = est.ultima_actualizacion
@@ -321,6 +380,7 @@ async function cargar() {
     $('c-proy-d').textContent = res.limite_gb ? (res.proyeccion_gb > res.limite_gb ? 'Superaría el límite' : 'Dentro del límite') : 'Prioritario estimado';
   }
   datosDiarios = dia;
+  pintarCaidas(cai);
   dibujar();
   $('tabla-ciclos').innerHTML = cic.map((c, i) => {
     const ant = cic[i + 1];  // los periodos vienen del más reciente al más antiguo

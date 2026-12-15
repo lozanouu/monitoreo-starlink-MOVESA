@@ -40,11 +40,12 @@ def generar_bytes(**datos):
 
 
 def crear_informe(destino, *, sitio, inicio, fin, hoy, filas, limite_gb, previos,
-                  empresa="Motos y Vehículos S.A. (MOVESA)", nombre_pc=None):
+                  empresa="Motos y Vehículos S.A. (MOVESA)", nombre_pc=None, caidas=None):
     """Escribe el informe en `destino` (ruta o BytesIO).
 
     filas   : lista de (fecha, prioritario, estandar, no_facturable) sin huecos, desde `inicio`.
     previos : periodos anteriores, el más reciente primero (máximo 2): (inicio, fin, prior, estandar, nofact).
+    caidas  : None (sin datos de telemetría: no se crea la hoja) o {"eventos": [{inicio, fin, minutos, tipo}], "resumen": {...}}.
     hoy     : fecha de generación (decide si el periodo está cerrado o en curso).
     """
     nombre_pc = nombre_pc or socket.gethostname()
@@ -88,6 +89,7 @@ def crear_informe(destino, *, sitio, inicio, fin, hoy, filas, limite_gb, previos
     res = wb.add_worksheet("Resumen")
     dia = wb.add_worksheet("Diario")
     cmp_ = wb.add_worksheet("Comparativo")
+    cai = wb.add_worksheet("Caídas") if caidas else None
     nt = wb.add_worksheet("Notas")
 
     # =============================================================== Diario
@@ -172,6 +174,58 @@ def crear_informe(destino, *, sitio, inicio, fin, hoy, filas, limite_gb, previos
     for col, w in zip("ABCDEFGHIJ", (18, 13, 13, 8, 17, 15, 18, 13, 22, 30)):
         cmp_.set_column(f"{col}:{col}", w)
     cmp_.set_landscape(); cmp_.fit_to_pages(1, 0); cmp_.set_paper(1)
+
+    # =============================================================== Caídas
+    cai_res = None
+    if cai:
+        ev = sorted(caidas["eventos"], key=lambda e: e["inicio"])
+        rs = caidas["resumen"]
+        E0 = 13
+        E1 = max(E0, E0 + len(ev) - 1)
+        TIPOS = {"perdida": "Pérdida de conexión", "sin_senal": "Antena sin señal", "mixto": "Mixto"}
+        cai.merge_range("A1:F1", "Caídas del servicio", F(bold=True, font_size=14, font_color="white", bg_color=NAVY, valign="vcenter"))
+        cai.set_row(0, 26)
+        cai.merge_range("A2:F2", "Se infieren de la telemetría de la antena. Una caída dura 2 minutos o más seguidos.",
+                        F(italic=True, font_size=9, font_color="#6B7280"))
+        cai.write("A3", "Resumen del periodo", F(bold=True, font_size=12, font_color=NAVY))
+        lab = F(bold=True, bg_color=CLARO, border=1, border_color=BORDE)
+        vv = lambda nf=None, azul=False: F(border=1, border_color=BORDE, align="right", font_color="#0000FF" if azul else "#000000", **({"num_format": nf} if nf else {}))
+        for r, t in ((4, "Caídas registradas"), (5, "Tiempo total sin servicio (min)"), (6, "Caída más larga (min)"),
+                     (7, "Minutos monitoreados"), (8, "Disponibilidad"), (9, "Minutos del periodo hasta hoy"), (10, "Cobertura del monitoreo")):
+            cai.write(f"A{r}", t, lab)
+        total_min = sum(e["minutos"] for e in ev)
+        disp = (1 - total_min / rs["monitoreados_min"]) if rs["monitoreados_min"] else 0
+        cob = min(1, rs["monitoreados_min"] / rs["periodo_min"]) if rs["periodo_min"] else 0
+        cai.write_formula("B4", f"=COUNT(A{E0}:A{E1})", vv("0"), len(ev))
+        cai.write_formula("B5", f"=SUM(D{E0}:D{E1})", vv("#,##0"), total_min)
+        cai.write_formula("B6", f"=MAX(D{E0}:D{E1})", vv("#,##0"), max((e["minutos"] for e in ev), default=0))
+        cai.write_number("B7", rs["monitoreados_min"], vv("#,##0", True))
+        cai.write_formula("B8", "=IF(B7>0,1-B5/B7,0)", vv("0.00%"), disp)
+        cai.write_number("B9", rs["periodo_min"], vv("#,##0", True))
+        cai.write_formula("B10", "=IF(B9>0,MIN(1,B7/B9),0)", vv(PCT), cob)
+        cai.write_comment("B7", "Minutos en los que el portal estaba encendido y recibió datos de la antena.", {"author": nombre_pc})
+        cai.write_comment("B10", "Si es menor a 100% hubo ratos en que el portal estuvo apagado: esos minutos no se pueden medir.", {"author": nombre_pc})
+        for i, t in enumerate(["N.º", "Inicio", "Fin", "Duración (min)", "Duración (h:mm)", "Tipo"]):
+            cai.write(11, i, t, enc)
+        cai.set_row(11, 22)
+        if ev:
+            for k, e in enumerate(ev):
+                r = E0 + k
+                z = {"bg_color": CLARO} if k % 2 else {}
+                b = dict(border=1, border_color=BORDE, **z)
+                cai.write_number(r - 1, 0, k + 1, F(num_format="0", align="center", **b))
+                cai.write_datetime(r - 1, 1, e["inicio"], F(num_format="dd/mm/yyyy hh:mm", align="right", **b))
+                cai.write_datetime(r - 1, 2, e["fin"], F(num_format="dd/mm/yyyy hh:mm", align="right", **b))
+                cai.write_formula(r - 1, 3, f"=ROUND((C{r}-B{r})*1440,0)", F(num_format="#,##0", align="right", **b), e["minutos"])
+                cai.write_formula(r - 1, 4, f"=D{r}/1440", F(num_format="[h]:mm", align="right", **b), e["minutos"] / 1440)
+                cai.write(r - 1, 5, TIPOS.get(e["tipo"], e["tipo"]) + (" (sigue en curso)" if e.get("en_curso") else ""), F(align="left", **b))
+        else:
+            cai.merge_range(f"A{E0}:F{E0}", "Sin caídas registradas en el periodo.", F(italic=True, align="center", border=1, border_color=BORDE))
+        for col, w in zip("ABCDEF", (34, 20, 20, 15, 16, 34)):
+            cai.set_column(f"{col}:{col}", w)
+        cai.freeze_panes(12, 0)
+        cai.set_landscape(); cai.fit_to_pages(1, 0); cai.set_paper(1)
+        cai_res = (len(ev), total_min, disp)
 
     # =============================================================== Resumen
     res.hide_gridlines(2)
@@ -259,6 +313,9 @@ def crear_informe(destino, *, sitio, inicio, fin, hoy, filas, limite_gb, previos
                        ("• El promedio diario subió " if var >= 0 else "• El promedio diario bajó ") + f"{round(abs(var) * 100, 1):g}% frente al periodo anterior."))
     else:
         lineas.append((None, "• No hay un periodo anterior guardado para comparar."))
+    if cai_res:
+        lineas.append(('="• Caídas: "&\'Caídas\'!B4&" ("&\'Caídas\'!B5&" min sin servicio). Disponibilidad medida: "&ROUND(\'Caídas\'!B8*100,2)&"%."',
+                       f"• Caídas: {cai_res[0]} ({cai_res[1]} min sin servicio). Disponibilidad medida: {round(cai_res[2] * 100, 2):g}%."))
     if not cerrado:
         proy = prom_dia * dias_periodo
         lineas.append(('="• Proyección a fin del periodo: "&ROUND(I7*C9,1)&" GB ("&ROUND(I7*C9/C11*100,1)&"% del límite)."',
@@ -317,6 +374,8 @@ def crear_informe(destino, *, sitio, inicio, fin, hoy, filas, limite_gb, previos
         ("Promedio diario", "Datos prioritarios del periodo divididos entre los días transcurridos. En un periodo cerrado son todos sus días."),
         ("Consumo promedio semanal", "Promedio diario por 7. Se compara con el presupuesto semanal, que es el límite del plan dividido entre las semanas del periodo."),
         ("Contra periodo anterior", "Variación porcentual del promedio diario prioritario frente al periodo inmediato anterior."),
+        ("Caídas", "Starlink no informa caídas: se infieren de la telemetría de la antena (una muestra cada 15 s). Un minuto cuenta como caído si se perdió 90% o más de los pings, "
+                   "o si la antena casi no reportó. Una caída son 2 minutos o más seguidos. Los minutos con el portal apagado no se pueden medir y bajan la cobertura. Hoja presente solo si hay datos del periodo."),
         ("Colores", "Texto azul = dato de entrada. Texto negro = fórmula. Fondo amarillo = dato destacado."),
         ("Generado por", f"Portal de consumo Starlink desde la computadora {nombre_pc}."),
     ]

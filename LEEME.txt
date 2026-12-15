@@ -40,8 +40,20 @@ Abajo del panel está el Histórico de periodos (28 a 28) con los últimos 6 per
 - Periodo en curso: el informe se arma en el momento y no se guarda.
 - No se guardan informes de periodos sin datos. Si pasan de 6 periodos, el informe más antiguo se borra solo.
 - La columna vs anterior compara el promedio diario contra el periodo anterior para comparar mes a mes.
-El archivo .xlsx trae resumen, consumo diario, comparativo y notas. Las fórmulas quedan vivas y el autor es el nombre de la PC.
+El archivo .xlsx trae resumen, consumo diario, comparativo, caídas y notas. Las fórmulas quedan vivas y el autor es el nombre de la PC.
 No necesita instalar nada: la librería XlsxWriter viene en la carpeta xlsxwriter (licencia BSD incluida).
+
+CAIDAS DEL SERVICIO
+Sección Caídas del servicio en el panel y hoja Caídas en el informe Excel.
+Starlink no informa caídas. Se infieren de la telemetría de la antena (una muestra cada 15 segundos), que el portal lee sin parar:
+- Pérdida de conexión: se perdió 90% o más de los pings durante el minuto.
+- Antena sin señal: la antena casi no reportó durante el minuto (apagada, sin internet o sin energía).
+Una caída son 2 minutos o más seguidos. La disponibilidad se calcula solo con los minutos que el portal pudo medir.
+IMPORTANTE:
+1. La cuenta de servicio necesita el permiso Device telemetry en modo lectura (View). Sin él el panel lo avisa en rojo.
+2. Starlink guarda la telemetría solo 8 horas. Si el portal pasa apagado más de eso, esos minutos no se recuperan y bajan la cobertura.
+3. Las caídas se miden desde que el portal empieza a recibir datos: no hay historial hacia atrás.
+Se guardan 200 días de minutos. API: GET /starlink/api/caidas?inicio=AAAA-MM-DD
 
 MONITOR DE ESTADO
 Arriba del panel hay un monitor con un ícono de pantalla que cambia según el estado.
