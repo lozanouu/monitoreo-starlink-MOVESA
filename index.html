@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consumo de internet Starlink</title>
+<style>
+  :root { --fondo:#f4f5f7; --tarjeta:#fff; --texto:#1f2937; --suave:#6b7280; --borde:#e5e7eb;
+          --prior:#2563eb; --estand:#0d9488; --nofact:#9ca3af; --alerta:#b91c1c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Segoe UI,system-ui,sans-serif; background:var(--fondo); color:var(--texto); }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;
+           padding:16px 24px; background:var(--tarjeta); border-bottom:1px solid var(--borde); }
+  h1 { font-size:20px; margin:0; }
+  .sub { color:var(--suave); font-size:13px; }
+  button { background:var(--prior); color:#fff; border:0; border-radius:6px; padding:8px 14px; font-size:14px; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:default; }
+  main { max-width:1100px; margin:0 auto; padding:20px 24px 40px; }
+  .banner { padding:10px 14px; border-radius:6px; margin-bottom:14px; font-size:14px; display:none; }
+  .demo { background:#fef3c7; color:#92400e; }
+  .error { background:#fee2e2; color:var(--alerta); }
+  .tarjetas { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin-bottom:20px; }
+  .tarjeta { background:var(--tarjeta); border:1px solid var(--borde); border-radius:8px; padding:14px 16px; }
+  .tarjeta .t { font-size:12px; color:var(--suave); text-transform:uppercase; letter-spacing:.04em; }
+  .tarjeta .v { font-size:26px; font-weight:600; margin-top:4px; }
+  .tarjeta .d { font-size:12px; color:var(--suave); margin-top:2px; }
+  .barra { height:8px; background:var(--borde); border-radius:4px; margin-top:8px; overflow:hidden; }
+  .barra > div { height:100%; background:var(--prior); width:0; }
+  .panel { background:var(--tarjeta); border:1px solid var(--borde); border-radius:8px; padding:16px; margin-bottom:20px; }
+  .panel h2 { font-size:15px; margin:0 0 10px; }
+  .leyenda { display:flex; gap:16px; font-size:12px; color:var(--suave); margin-bottom:6px; }
+  .leyenda i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
+  #lienzo-caja { position:relative; }
+  canvas { width:100%; height:280px; display:block; }
+  #tip { position:absolute; pointer-events:none; background:#111827; color:#fff; font-size:12px; padding:6px 8px;
+         border-radius:4px; display:none; white-space:nowrap; z-index:2; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:right; padding:7px 8px; border-bottom:1px solid var(--borde); }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--suave); font-weight:500; font-size:12px; text-transform:uppercase; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="titulo">Consumo de internet Starlink</h1>
+    <div class="sub" id="actualizado">Cargando…</div>
+  </div>
+  <button id="btn" onclick="actualizarAhora()">Actualizar ahora</button>
+</header>
+<main>
+  <div class="banner demo" id="b-demo">MODO DEMO: estos datos son inventados. Falta configurar las credenciales de Starlink en el archivo configuracion.txt</div>
+  <div class="banner error" id="b-error"></div>
+
+  <div class="tarjetas">
+    <div class="tarjeta"><div class="t">Ciclo actual</div><div class="v" id="c-ciclo">–</div><div class="d" id="c-ciclo-d"></div></div>
+    <div class="tarjeta"><div class="t">Datos prioritarios usados</div><div class="v" id="c-prior">–</div><div class="d" id="c-prior-d"></div>
+      <div class="barra"><div id="c-barra"></div></div></div>
+    <div class="tarjeta"><div class="t">Datos estándar</div><div class="v" id="c-estand">–</div><div class="d">Prioridad baja o sin prioridad</div></div>
+    <div class="tarjeta"><div class="t">Promedio diario</div><div class="v" id="c-prom">–</div><div class="d" id="c-prom-d"></div></div>
+    <div class="tarjeta"><div class="t">Proyección fin de ciclo</div><div class="v" id="c-proy">–</div><div class="d" id="c-proy-d"></div></div>
+  </div>
+
+  <div class="panel">
+    <h2>Consumo diario (últimos 45 días)</h2>
+    <div class="leyenda">
+      <span><i style="background:var(--prior)"></i>Prioritario</span>
+      <span><i style="background:var(--estand)"></i>Estándar</span>
+      <span><i style="background:var(--nofact)"></i>No facturable</span>
+    </div>
+    <div id="lienzo-caja"><canvas id="grafica"></canvas><div id="tip"></div></div>
+  </div>
+
+  <div class="panel">
+    <h2>Ciclos de facturación</h2>
+    <table><thead><tr><th>Ciclo</th><th>Prioritario (GB)</th><th>Estándar (GB)</th><th>No facturable (GB)</th></tr></thead>
+    <tbody id="tabla-ciclos"></tbody></table>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const gb = n => (n >= 100 ? n.toFixed(0) : n.toFixed(1)) + ' GB';
+let datosDiarios = [];
+
+async function json(url, opciones) { const r = await fetch(url, opciones); return r.json(); }
+
+async function cargar() {
+  const [est, res, dia, cic] = await Promise.all([
+    json('/api/estado'), json('/api/resumen'), json('/api/diario?dias=45'), json('/api/ciclos')]);
+  $('titulo').textContent = 'Consumo de internet Starlink – ' + est.sitio;
+  $('b-demo').style.display = est.demo ? 'block' : 'none';
+  $('b-error').style.display = est.ultimo_error ? 'block' : 'none';
+  $('b-error').textContent = est.ultimo_error ? 'Último error al consultar Starlink: ' + est.ultimo_error : '';
+  $('actualizado').textContent = est.ultima_actualizacion
+    ? 'Última actualización: ' + new Date(est.ultima_actualizacion).toLocaleString('es-HN') + ' (se consulta cada ' + est.cada_minutos + ' min)'
+    : 'Aún sin datos';
+
+  if (!res.sin_datos) {
+    $('c-ciclo').textContent = 'Día ' + res.dias_transcurridos + ' de ' + res.dias_totales;
+    $('c-ciclo-d').textContent = res.ciclo_inicio + ' al ' + res.ciclo_fin;
+    $('c-prior').textContent = gb(res.prioridad_gb);
+    $('c-prior-d').textContent = res.limite_gb ? res.porcentaje + '% de ' + gb(res.limite_gb) : 'Sin límite informado';
+    $('c-barra').style.width = Math.min(100, res.porcentaje || 0) + '%';
+    $('c-estand').textContent = gb(res.estandar_gb);
+    $('c-prom').textContent = gb(res.promedio_diario_gb);
+    $('c-prom-d').textContent = 'por día en este ciclo';
+    $('c-proy').textContent = gb(res.proyeccion_gb);
+    $('c-proy-d').textContent = res.limite_gb ? (res.proyeccion_gb > res.limite_gb ? 'Superaría el límite' : 'Dentro del límite') : 'Prioritario estimado';
+  }
+  datosDiarios = dia;
+  dibujar();
+  $('tabla-ciclos').innerHTML = cic.map(c =>
+    `<tr><td>${c.inicio} al ${c.fin}</td><td>${c.prioridad_gb.toFixed(1)}</td><td>${c.estandar_gb.toFixed(1)}</td><td>${c.nofact_gb.toFixed(1)}</td></tr>`).join('');
+}
+
+async function actualizarAhora() {
+  const b = $('btn'); b.disabled = true; b.textContent = 'Consultando…';
+  try { await json('/api/actualizar', { method: 'POST' }); } catch (e) {}
+  await cargar();
+  b.disabled = false; b.textContent = 'Actualizar ahora';
+}
+
+// ---- gráfica de barras apiladas (sin librerías externas)
+const colores = { p: '#2563eb', s: '#0d9488', n: '#9ca3af' };
+let geom = null;
+
+function dibujar() {
+  const cv = $('grafica'), dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+  if (!datosDiarios.length) { geom = null; return; }
+  const izq = 44, der = 8, arr = 8, aba = 26;
+  const total = d => d.prioridad_gb + d.estandar_gb + d.nofact_gb;
+  const max = Math.max(1, ...datosDiarios.map(total));
+  const crudo = max / 4, mag = Math.pow(10, Math.floor(Math.log10(crudo)));
+  const tope = 4 * mag * [1, 2, 2.5, 5, 10].find(m => m * mag >= crudo);
+  const ancho = (w - izq - der) / datosDiarios.length, alto = h - arr - aba;
+  g.font = '11px Segoe UI, sans-serif'; g.fillStyle = '#6b7280'; g.strokeStyle = '#e5e7eb';
+  for (let i = 0; i <= 4; i++) {
+    const y = arr + alto - alto * i / 4;
+    g.beginPath(); g.moveTo(izq, y); g.lineTo(w - der, y); g.stroke();
+    g.textAlign = 'right'; g.fillText((tope * i / 4).toFixed(0), izq - 6, y + 4);
+  }
+  datosDiarios.forEach((d, i) => {
+    let y = arr + alto; const x = izq + i * ancho + ancho * 0.12, bw = ancho * 0.76;
+    [['prioridad_gb', colores.p], ['estandar_gb', colores.s], ['nofact_gb', colores.n]].forEach(([k, c]) => {
+      const hh = alto * d[k] / tope; g.fillStyle = c; g.fillRect(x, y - hh, bw, hh); y -= hh;
+    });
+    if (i % Math.ceil(datosDiarios.length / 9) === 0) {
+      g.fillStyle = '#6b7280'; g.textAlign = 'center'; g.fillText(d.fecha.slice(5), x + bw / 2, h - 8);
+    }
+  });
+  geom = { izq, ancho, w, h };
+}
+
+$('grafica').addEventListener('mousemove', ev => {
+  if (!geom) return;
+  const r = ev.target.getBoundingClientRect(), x = ev.clientX - r.left;
+  const i = Math.floor((x - geom.izq) / geom.ancho), tip = $('tip');
+  if (i < 0 || i >= datosDiarios.length) { tip.style.display = 'none'; return; }
+  const d = datosDiarios[i];
+  tip.innerHTML = `<b>${d.fecha}</b><br>Prioritario: ${d.prioridad_gb} GB<br>Estándar: ${d.estandar_gb} GB<br>No facturable: ${d.nofact_gb} GB`;
+  tip.style.display = 'block';
+  tip.style.left = Math.min(x + 12, r.width - 150) + 'px'; tip.style.top = '10px';
+});
+$('grafica').addEventListener('mouseleave', () => $('tip').style.display = 'none');
+window.addEventListener('resize', dibujar);
+
+cargar();
+setInterval(cargar, 60000);
+</script>
+</body>
+</html>

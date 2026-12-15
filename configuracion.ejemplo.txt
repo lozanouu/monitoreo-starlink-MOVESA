@@ -1,0 +1,11 @@
+# Configuración del portal de consumo Starlink.
+# Reemplaza el texto después del signo = con tus datos y guarda el archivo.
+# No compartas este archivo con nadie porque contiene una clave secreta.
+
+STARLINK_CLIENT_ID=pega-aqui-el-client-id
+STARLINK_CLIENT_SECRET=pega-aqui-el-client-secret
+
+# Opcionales (quita el # al inicio de la línea para usarlos)
+NOMBRE_SITIO=Trojes
+# MINUTOS=30
+# PUERTO=8080
