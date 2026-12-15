@@ -1,0 +1,60 @@
+PORTAL DE CONSUMO STARLINK EN UBUNTU
+====================================
+Funciona en Ubuntu 22.04 y 24.04 (también en Debian reciente). No necesita instalar paquetes de Python: todo viene incluido.
+Requisito: Python 3.10 o más nuevo (el instalador lo instala con apt si falta).
+
+INSTALAR (una sola vez)
+1. Copia el ZIP al servidor y descomprímelo:
+     unzip PortalStarlink-Ubuntu.zip
+     cd PortalStarlink
+2. Ejecuta el instalador:
+     sudo ./instalar-ubuntu.sh
+   Te pregunta si otras PCs de la red podrán abrir el portal y desde qué red (ejemplo 192.168.1.0/24).
+   Sin preguntas:  sudo ./instalar-ubuntu.sh --red --subred 192.168.1.0/24 --sin-preguntas
+3. Escribe tus credenciales de Starlink (Client ID y Client Secret) en el archivo de configuración:
+     sudo nano /opt/portal-starlink/configuracion.txt
+   Guarda con Ctrl+O, Enter y sal con Ctrl+X. No compartas ese archivo ni pegues la clave en chats o correos.
+4. Reinicia el portal para que lea los datos:
+     sudo systemctl restart portal-starlink
+5. Abre en el navegador:  http://IP-DEL-SERVIDOR:8080/starlink/
+   Mientras falten las credenciales verás "Modo demo" con datos inventados.
+
+QUÉ HACE EL INSTALADOR
+- Copia el portal a /opt/portal-starlink.
+- Crea un usuario sin permisos de login llamado "starlink" y corre el portal con él.
+- Crea el servicio "portal-starlink": arranca solo al encender el servidor y se reinicia solo si falla.
+- Protege configuracion.txt para que solo lo lea ese usuario.
+- Si indicas una red (--subred) crea la regla en el firewall ufw solo para esa red. No activa ufw por ti para no cortarte el SSH.
+
+USO DIARIO
+  sudo systemctl status portal-starlink     ver si está corriendo
+  sudo journalctl -u portal-starlink -f     ver el registro en vivo (Ctrl+C para salir)
+  sudo systemctl restart portal-starlink    reiniciar
+  sudo systemctl stop portal-starlink       detener
+  sudo systemctl start portal-starlink      iniciar
+
+ACTUALIZAR A UNA VERSIÓN NUEVA
+Descomprime el ZIP nuevo y vuelve a ejecutar  sudo ./instalar-ubuntu.sh
+No se pierde nada: no toca configuracion.txt, las bases de datos (datos.db) ni la carpeta informes.
+
+RESPALDO
+Lo que no se puede recuperar de Starlink hacia atrás está en /opt/portal-starlink:
+  datos.db    consumo y caídas medidas
+  informes/   informes de periodos cerrados
+  configuracion.txt   tus credenciales
+Ejemplo de copia manual:
+  sudo cp -a /opt/portal-starlink/datos.db /opt/portal-starlink/informes /ruta/del/respaldo/
+
+SEGURIDAD
+El portal todavía no pide usuario ni contraseña. Déjalo solo dentro de la red interna de MOVESA y limita el puerto con el firewall (opción --subred). No lo publiques en internet.
+
+OTRO PUERTO O RAÍZ
+Edita /opt/portal-starlink/configuracion.txt (PUERTO=, PREFIJO=) y reinicia el servicio. Si cambias el puerto abre el nuevo en el firewall:
+  sudo ufw allow from 192.168.1.0/24 to any port 9090 proto tcp
+
+DESINSTALAR
+  sudo ./desinstalar-ubuntu.sh               quita el servicio y conserva los datos
+  sudo ./desinstalar-ubuntu.sh --borrar-datos   además borra /opt/portal-starlink (pide confirmación)
+
+CORRERLO A MANO (pruebas)
+  ./iniciar.sh     arranca en primer plano en la carpeta actual. Ctrl+C para detener.

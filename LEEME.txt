@@ -86,3 +86,8 @@ NOTAS
 VISTA SIMPLE / VISTA AVANZADA
 - El interruptor del encabezado cambia entre la vista completa y una vista simple para gerencia (ciclo, prioritarios, promedio semanal, proyección y gráfica).
 - La elección se guarda en el navegador de cada PC. Por defecto se abre la vista avanzada.
+
+USO EN UBUNTU (SERVIDOR)
+- Las instrucciones completas están en LEEME-UBUNTU.txt. En resumen: descomprime el ZIP de Ubuntu, ejecuta  sudo ./instalar-ubuntu.sh  y escribe tus credenciales en /opt/portal-starlink/configuracion.txt.
+- Queda como servicio (portal-starlink): arranca solo con el servidor y se reinicia si falla.
+
