@@ -82,3 +82,7 @@ NOTAS
 - Por defecto solo se puede abrir desde esta misma PC.
 - Los datos reales se guardan en datos.db y los de demo en datos_demo.db. Los informes guardados están en la carpeta informes.
 - Si se pierde el Client Secret se crea otra cuenta de servicio en Starlink.
+
+VISTA SIMPLE / VISTA AVANZADA
+- El interruptor del encabezado cambia entre la vista completa y una vista simple para gerencia (ciclo, prioritarios, promedio semanal, proyección y gráfica).
+- La elección se guarda en el navegador de cada PC. Por defecto se abre la vista avanzada.

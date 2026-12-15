@@ -10,6 +10,9 @@
     try { t = localStorage.getItem('tema'); } catch (e) {}
     if (t !== 'claro' && t !== 'oscuro') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro';
     document.documentElement.setAttribute('data-tema', t);
+    var v = null;
+    try { v = localStorage.getItem('vista'); } catch (e) {}
+    document.documentElement.setAttribute('data-vista', v === 'simple' ? 'simple' : 'avanzada');
   })();
 </script>
 <!--FUENTES_WEB-->
@@ -47,7 +50,19 @@
   .sub, .tarjeta .d, #tip, .estado-detalle, .estado-error { font-family:var(--f-roboto); font-weight:400; }
   button { font-family:inherit; }
   .sub { color:var(--suave); font-size:13px; }
-  .botones { display:flex; gap:8px; }
+  .botones { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .vista { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--suave); margin-right:6px; }
+  .vista .act { color:var(--texto); font-weight:700; }
+  button.sw { position:relative; width:42px; height:24px; padding:0; border-radius:12px; background:var(--suave); }
+  button.sw i { position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; transition:left .15s; }
+  button.sw[aria-checked="true"] { background:var(--prior); }
+  button.sw[aria-checked="true"] i { left:21px; }
+  button.sw:focus-visible { outline:2px solid var(--prior); outline-offset:2px; }
+  /* Vista simple: solo lo esencial para gerencia. El estado se muestra únicamente si hay un problema o es modo demo. */
+  html[data-vista="simple"] .solo-avanzada,
+  html[data-vista="simple"] .estado[data-nivel="ok"],
+  html[data-vista="simple"] .estado[data-nivel="esperando"] { display:none; }
+  @media (prefers-reduced-motion: reduce) { button.sw i { transition:none; } }
   button.sec { background:transparent; color:var(--texto); border:1px solid var(--borde); }
   button { background:var(--prior); color:var(--btn-texto); border:0; border-radius:6px; padding:8px 14px; font-size:14px; cursor:pointer; }
   button:disabled { opacity:.6; cursor:default; }
@@ -166,9 +181,14 @@
     <div class="sub" id="actualizado">Cargando…</div>
   </div>
   <div class="botones">
+    <div class="vista">
+      <span id="vl-simple">Vista simple</span>
+      <button type="button" class="sw" id="sw-vista" role="switch" aria-checked="true" aria-label="Vista avanzada" onclick="alternarVista()"><i></i></button>
+      <span id="vl-avanzada">Vista avanzada</span>
+    </div>
     <button id="btn-tema" class="sec" onclick="alternarTema()" aria-label="Cambiar entre modo claro y oscuro">Modo oscuro</button>
     <button id="btn-ayuda" class="sec" onclick="abrirAyuda()">Ayuda</button>
-    <button id="btn" onclick="actualizarAhora()">Actualizar ahora</button>
+    <button id="btn" class="solo-avanzada" onclick="actualizarAhora()">Actualizar ahora</button>
   </div>
 </header>
 <main>
@@ -193,7 +213,7 @@
     <dl class="estado-datos">
       <div><dt>Última consulta</dt><dd id="e-ultima">–</dd></div>
       <div><dt>Próxima consulta</dt><dd id="e-proxima">–</dd></div>
-      <div><dt>Frecuencia</dt><dd class="con-boton"><span id="e-cada">–</span> <button type="button" class="sec mini" id="btn-editar" onclick="abrirFrecuencia()">Editar</button></dd></div>
+      <div><dt>Frecuencia</dt><dd class="con-boton"><span id="e-cada">–</span> <button type="button" class="sec mini solo-avanzada" id="btn-editar" onclick="abrirFrecuencia()">Editar</button></dd></div>
     </dl>
   </section>
 
@@ -203,8 +223,8 @@
       <div class="barra"><div id="c-barra"></div></div></div>
     <div class="tarjeta"><div class="t">Consumo promedio semanal</div><div class="v" id="c-sem">–</div><div class="d" id="c-sem-d"></div>
       <div class="barra"><div id="c-sem-barra"></div></div><div class="d2" id="c-sem-u7"></div></div>
-    <div class="tarjeta"><div class="t">Datos estándar</div><div class="v" id="c-estand">–</div><div class="d">Prioridad baja o sin prioridad</div></div>
-    <div class="tarjeta"><div class="t">Promedio diario</div><div class="v" id="c-prom">–</div><div class="d" id="c-prom-d"></div></div>
+    <div class="tarjeta solo-avanzada"><div class="t">Datos estándar</div><div class="v" id="c-estand">–</div><div class="d">Prioridad baja o sin prioridad</div></div>
+    <div class="tarjeta solo-avanzada"><div class="t">Promedio diario</div><div class="v" id="c-prom">–</div><div class="d" id="c-prom-d"></div></div>
     <div class="tarjeta"><div class="t">Proyección fin de ciclo</div><div class="v" id="c-proy">–</div><div class="d" id="c-proy-d"></div></div>
   </div>
 
@@ -218,7 +238,7 @@
     <div id="lienzo-caja"><canvas id="grafica"></canvas><div id="tip"></div></div>
   </div>
 
-  <div class="panel" id="panel-caidas">
+  <div class="panel solo-avanzada" id="panel-caidas">
     <div class="acciones-panel">
       <h2>Caídas del servicio</h2>
       <span class="sub" id="cai-periodo"></span>
@@ -237,7 +257,7 @@
     </div>
   </div>
 
-  <div class="panel" id="panel-consol">
+  <div class="panel solo-avanzada" id="panel-consol">
     <div class="acciones-panel">
       <h2>Consolidado trimestral (3 meses)</h2>
       <span class="sub" id="cons-rango"></span>
@@ -251,7 +271,7 @@
     </div>
   </div>
 
-  <div class="panel">
+  <div class="panel solo-avanzada">
     <div class="acciones-panel">
       <h2>Histórico de periodos (28 a 28)</h2>
       <span class="sub">Últimos 6 periodos con datos. Los informes de periodos cerrados quedan guardados en el portal.</span>
@@ -511,6 +531,18 @@ async function actualizarAhora() {
   b.disabled = false; b.textContent = 'Actualizar ahora';
 }
 
+// ---- vista simple / vista avanzada
+function aplicarVista(v, guardar) {
+  raiz.setAttribute('data-vista', v);
+  const av = v === 'avanzada';
+  $('sw-vista').setAttribute('aria-checked', av ? 'true' : 'false');
+  $('vl-avanzada').classList.toggle('act', av);
+  $('vl-simple').classList.toggle('act', !av);
+  if (guardar) { try { localStorage.setItem('vista', v); } catch (e) {} }
+  dibujar();
+}
+function alternarVista() { aplicarVista(raiz.getAttribute('data-vista') === 'simple' ? 'avanzada' : 'simple', true); }
+
 // ---- modo claro / oscuro
 const raiz = document.documentElement;
 function aplicarTema(t, guardar) {
@@ -573,6 +605,7 @@ $('grafica').addEventListener('mouseleave', () => $('tip').style.display = 'none
 window.addEventListener('resize', dibujar);
 
 aplicarTema(raiz.getAttribute('data-tema'), false);
+aplicarVista(raiz.getAttribute('data-vista'), false);
 cargar();
 setInterval(cargar, 60000);
 </script>
