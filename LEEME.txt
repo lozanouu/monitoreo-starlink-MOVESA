@@ -27,6 +27,18 @@ http://localhost:8080/starlink/api/ciclos  ciclos anteriores
 http://localhost:8080/starlink/api/estado  última actualización y errores
 POST /starlink/api/actualizar              fuerza una consulta ahora
 
+MONITOR DE ESTADO
+Arriba del panel hay un monitor con un ícono de pantalla que cambia según el estado.
+Verde significa conectado y los datos se actualizan bien.
+Amarillo significa datos desactualizados.
+Rojo significa que la última consulta a Starlink falló y muestra el detalle.
+Azul significa modo demo.
+
+TIPOGRAFÍAS
+DIN Bold para títulos y DIN Regular para el resto. Roboto para detalles y textos largos.
+Si no están instaladas se usa Arial y luego Verdana y luego Geneva.
+Más detalles en la carpeta fuentes (archivo LEEME.txt).
+
 NOTAS
 - Por defecto solo se puede abrir desde esta misma PC.
 - Los datos reales se guardan en datos.db y los de demo en datos_demo.db.

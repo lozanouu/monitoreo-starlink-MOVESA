@@ -9,5 +9,6 @@ STARLINK_CLIENT_SECRET=pega-aqui-el-client-secret
 NOMBRE_SITIO=Trojes
 # Subruta del portal (queda en http://servidor:8080/starlink/). Déjalo vacío (PREFIJO=) para usar la raíz.
 # PREFIJO=/starlink
+# FUENTES_WEB=1
 # MINUTOS=30
 # PUERTO=8080

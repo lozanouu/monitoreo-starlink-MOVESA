@@ -12,29 +12,68 @@
     document.documentElement.setAttribute('data-tema', t);
   })();
 </script>
+<!--FUENTES_WEB-->
 <style>
-  :root { color-scheme:light; --fondo:#f4f5f7; --tarjeta:#fff; --texto:#1f2937; --suave:#6b7280; --borde:#e5e7eb;
+  /* DIN es una fuente comercial: se usa si está instalada en la PC o si se copia a la carpeta "fuentes". */
+  @font-face { font-family:"DIN"; font-weight:700; font-style:normal;
+    src: local("DIN Bold"), local("DIN-Bold"), local("DINPro-Bold"), local("DIN Pro Bold"), local("DINNextLTPro-Bold"),
+         local("DIN Next LT Pro Bold"), local("DIN Alternate Bold"), local("D-DIN-Bold"), local("D-DIN Bold"),
+         url("fuentes/DIN-Bold.woff2") format("woff2"), url("fuentes/DIN-Bold.ttf") format("truetype"), url("fuentes/DIN-Bold.otf") format("opentype"); }
+  @font-face { font-family:"DIN"; font-weight:400; font-style:normal;
+    src: local("DIN Regular"), local("DIN-Regular"), local("DINPro-Regular"), local("DIN Pro Regular"), local("DINNextLTPro-Regular"),
+         local("DIN Next LT Pro Regular"), local("D-DIN"), local("DIN"),
+         url("fuentes/DIN-Regular.woff2") format("woff2"), url("fuentes/DIN-Regular.ttf") format("truetype"), url("fuentes/DIN-Regular.otf") format("opentype"); }
+  @font-face { font-family:"Roboto"; font-weight:400; font-style:normal;
+    src: local("Roboto"), local("Roboto-Regular"), local("Roboto Regular"),
+         url("fuentes/Roboto-Regular.woff2") format("woff2"), url("fuentes/Roboto-Regular.ttf") format("truetype"); }
+  :root { --f-din:"DIN", Arial, Verdana, Geneva, sans-serif; --f-roboto:"Roboto", Arial, Verdana, Geneva, sans-serif;
+          color-scheme:light; --fondo:#f4f5f7; --tarjeta:#fff; --texto:#1f2937; --suave:#6b7280; --borde:#e5e7eb;
           --prior:#2563eb; --estand:#0d9488; --nofact:#9ca3af; --alerta:#b91c1c;
           --demo-fondo:#fef3c7; --demo-texto:#92400e; --err-fondo:#fee2e2;
-          --tip-fondo:#111827; --tip-texto:#fff; --btn-texto:#fff; }
+          --tip-fondo:#111827; --tip-texto:#fff; --btn-texto:#fff; --pantalla:#0b1220; }
   :root[data-tema="oscuro"] { color-scheme:dark; --fondo:#0f172a; --tarjeta:#1e293b; --texto:#e5e7eb; --suave:#94a3b8; --borde:#334155;
           --prior:#3b82f6; --estand:#14b8a6; --nofact:#64748b; --alerta:#fecaca;
           --demo-fondo:#422006; --demo-texto:#fde68a; --err-fondo:#450a0a;
-          --tip-fondo:#f1f5f9; --tip-texto:#0f172a; }
+          --tip-fondo:#f1f5f9; --tip-texto:#0f172a; --pantalla:#020617; }
   * { box-sizing:border-box; }
-  body { transition:background .15s, color .15s; margin:0; font-family:Segoe UI,system-ui,sans-serif; background:var(--fondo); color:var(--texto); }
+  body { transition:background .15s, color .15s; margin:0; font-family:var(--f-din); font-weight:400; background:var(--fondo); color:var(--texto); }
   header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;
            padding:16px 24px; background:var(--tarjeta); border-bottom:1px solid var(--borde); }
-  h1 { font-size:20px; margin:0; }
+  h1 { font-size:22px; margin:0; font-family:var(--f-din); font-weight:700; }
+  h2, .tarjeta .v, .estado-titulo { font-family:var(--f-din); font-weight:700; }
+  .sub, .tarjeta .d, #tip, .estado-detalle, .estado-error { font-family:var(--f-roboto); font-weight:400; }
+  button { font-family:inherit; }
   .sub { color:var(--suave); font-size:13px; }
   .botones { display:flex; gap:8px; }
   button.sec { background:transparent; color:var(--texto); border:1px solid var(--borde); }
   button { background:var(--prior); color:var(--btn-texto); border:0; border-radius:6px; padding:8px 14px; font-size:14px; cursor:pointer; }
   button:disabled { opacity:.6; cursor:default; }
   main { max-width:1100px; margin:0 auto; padding:20px 24px 40px; }
-  .banner { padding:10px 14px; border-radius:6px; margin-bottom:14px; font-size:14px; display:none; }
-  .demo { background:var(--demo-fondo); color:var(--demo-texto); }
-  .error { background:var(--err-fondo); color:var(--alerta); }
+  .estado { --c:#94a3b8; display:flex; flex-wrap:wrap; align-items:center; gap:16px 20px; padding:16px 18px; margin-bottom:20px;
+            background:var(--tarjeta); border:1px solid var(--borde); border-left:5px solid var(--c); border-radius:8px; }
+  .estado[data-nivel="ok"] { --c:#22c55e; } .estado[data-nivel="desactualizado"] { --c:#f59e0b; }
+  .estado[data-nivel="error"] { --c:#ef4444; } .estado[data-nivel="demo"] { --c:#60a5fa; }
+  .monitor { flex:none; }
+  .monitor .m-marco { fill:var(--tarjeta); stroke:var(--texto); stroke-width:3; }
+  .monitor .m-pantalla { fill:var(--pantalla); }
+  .monitor .m-cuello, .monitor .m-base { fill:none; stroke:var(--texto); stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+  .monitor .m-led { fill:var(--c); }
+  .monitor g { display:none; fill:none; stroke:var(--c); stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+  .monitor .m-espera { fill:var(--c); stroke:none; }
+  .estado[data-nivel="ok"] .m-ok, .estado[data-nivel="desactualizado"] .m-aviso, .estado[data-nivel="error"] .m-error,
+  .estado[data-nivel="demo"] .m-demo, .estado[data-nivel="esperando"] .m-espera { display:inline; }
+  .m-demo polyline { stroke-dasharray:3 4; }
+  .m-ok polyline { stroke-dasharray:100; animation:pulso 2.6s linear infinite; }
+  @keyframes pulso { from { stroke-dashoffset:100; } to { stroke-dashoffset:0; } }
+  @media (prefers-reduced-motion: reduce) { .m-ok polyline { animation:none; } }
+  .estado-texto { flex:1 1 280px; min-width:0; }
+  .estado-titulo { font-size:20px; }
+  .estado-detalle { font-size:14px; color:var(--suave); margin-top:3px; line-height:1.4; }
+  .estado-error { font-size:13px; color:var(--alerta); margin-top:6px; line-height:1.4; word-break:break-word; }
+  .estado-error:empty { display:none; }
+  .estado-datos { display:flex; gap:22px; margin:0; }
+  .estado-datos dt { font-size:12px; color:var(--suave); text-transform:uppercase; letter-spacing:.04em; }
+  .estado-datos dd { margin:2px 0 0; font-size:17px; font-weight:700; }
   .tarjetas { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin-bottom:20px; }
   .tarjeta { background:var(--tarjeta); border:1px solid var(--borde); border-radius:8px; padding:14px 16px; }
   .tarjeta .t { font-size:12px; color:var(--suave); text-transform:uppercase; letter-spacing:.04em; }
@@ -68,8 +107,30 @@
   </div>
 </header>
 <main>
-  <div class="banner demo" id="b-demo">MODO DEMO: estos datos son inventados. Falta configurar las credenciales de Starlink en el archivo configuracion.txt</div>
-  <div class="banner error" id="b-error"></div>
+  <section class="estado" id="estado" data-nivel="esperando" aria-live="polite">
+    <svg class="monitor" viewBox="0 0 64 64" width="72" height="72" role="img" aria-label="Monitor de estado">
+      <path class="m-cuello" d="M27 45 L25 54 H39 L37 45"/>
+      <path class="m-base" d="M19 55 H45"/>
+      <rect class="m-marco" x="5" y="8" width="54" height="38" rx="5"/>
+      <rect class="m-pantalla" x="10" y="13" width="44" height="26" rx="2"/>
+      <circle class="m-led" cx="50" cy="42.5" r="1.7"/>
+      <g class="m-ok"><polyline pathLength="100" points="13,27 21,27 25,19 31,35 36,23 39,27 51,27"/></g>
+      <g class="m-aviso"><circle cx="32" cy="26" r="9"/><path d="M32 20 V26 L36.5 28.5"/></g>
+      <g class="m-error"><path d="M24 19 L40 33 M40 19 L24 33"/></g>
+      <g class="m-demo"><polyline points="13,27 21,27 25,19 31,35 36,23 39,27 51,27"/></g>
+      <g class="m-espera"><circle cx="24" cy="26" r="2.2"/><circle cx="32" cy="26" r="2.2"/><circle cx="40" cy="26" r="2.2"/></g>
+    </svg>
+    <div class="estado-texto">
+      <div class="estado-titulo" id="e-titulo">Comprobando…</div>
+      <div class="estado-detalle" id="e-detalle"></div>
+      <div class="estado-error" id="e-error"></div>
+    </div>
+    <dl class="estado-datos">
+      <div><dt>Última consulta</dt><dd id="e-ultima">–</dd></div>
+      <div><dt>Próxima consulta</dt><dd id="e-proxima">–</dd></div>
+      <div><dt>Frecuencia</dt><dd id="e-cada">–</dd></div>
+    </dl>
+  </section>
 
   <div class="tarjetas">
     <div class="tarjeta"><div class="t">Ciclo actual</div><div class="v" id="c-ciclo">–</div><div class="d" id="c-ciclo-d"></div></div>
@@ -104,13 +165,36 @@ let datosDiarios = [];
 
 async function json(url, opciones) { const r = await fetch(url, opciones); return r.json(); }
 
+function minutos(m) {
+  if (m === null || m === undefined) return '–';
+  const t = Math.round(m);
+  if (t < 1) return 'hace un momento';
+  return 'hace ' + (t >= 60 ? Math.floor(t / 60) + ' h ' + (t % 60 ? (t % 60) + ' min' : '') : t + ' min');
+}
+const TEXTOS = {
+  ok:             ['Conectado con Starlink', 'Los datos se están actualizando con normalidad.'],
+  desactualizado: ['Datos desactualizados', 'Hace rato que no se logra consultar a Starlink. Revisa que el servidor siga encendido y con internet.'],
+  error:          ['Sin conexión con Starlink', 'La última consulta falló. Se reintenta sola o puedes presionar Actualizar ahora.'],
+  demo:           ['Modo demo', 'Estos datos son inventados. Falta configurar las credenciales de Starlink en el archivo configuracion.txt.'],
+  esperando:      ['Esperando la primera consulta', 'En unos segundos aparecerán los datos.']
+};
+function pintarEstado(est) {
+  const nivel = TEXTOS[est.nivel] ? est.nivel : 'esperando';
+  $('estado').dataset.nivel = nivel;
+  $('e-titulo').textContent = TEXTOS[nivel][0];
+  $('e-detalle').textContent = TEXTOS[nivel][1];
+  $('e-error').textContent = est.ultimo_error ? 'Detalle: ' + est.ultimo_error : '';
+  $('e-ultima').textContent = est.demo ? 'datos de ejemplo' : minutos(est.minutos_desde_actualizacion);
+  const prox = est.minutos_hasta_proxima;
+  $('e-proxima').textContent = prox === null ? '–' : (prox <= 0 ? 'en curso' : 'en ' + prox + ' min');
+  $('e-cada').textContent = 'cada ' + est.cada_minutos + ' min';
+}
+
 async function cargar() {
   const [est, res, dia, cic] = await Promise.all([
     json('api/estado'), json('api/resumen'), json('api/diario?dias=45'), json('api/ciclos')]);
   $('titulo').textContent = 'Consumo de internet Starlink – ' + est.sitio;
-  $('b-demo').style.display = est.demo ? 'block' : 'none';
-  $('b-error').style.display = est.ultimo_error ? 'block' : 'none';
-  $('b-error').textContent = est.ultimo_error ? 'Último error al consultar Starlink: ' + est.ultimo_error : '';
+  pintarEstado(est);
   $('actualizado').textContent = est.ultima_actualizacion
     ? 'Última actualización: ' + new Date(est.ultima_actualizacion).toLocaleString('es-HN') + ' (se consulta cada ' + est.cada_minutos + ' min)'
     : 'Aún sin datos';
@@ -170,7 +254,7 @@ function dibujar() {
   const crudo = max / 4, mag = Math.pow(10, Math.floor(Math.log10(crudo)));
   const tope = 4 * mag * [1, 2, 2.5, 5, 10].find(m => m * mag >= crudo);
   const ancho = (w - izq - der) / datosDiarios.length, alto = h - arr - aba;
-  g.font = '11px Segoe UI, sans-serif'; g.fillStyle = col('--suave'); g.strokeStyle = col('--borde');
+  g.font = '11px ' + col('--f-din'); g.fillStyle = col('--suave'); g.strokeStyle = col('--borde');
   for (let i = 0; i <= 4; i++) {
     const y = arr + alto - alto * i / 4;
     g.beginPath(); g.moveTo(izq, y); g.lineTo(w - der, y); g.stroke();

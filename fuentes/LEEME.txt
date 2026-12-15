@@ -1,0 +1,18 @@
+CARPETA DE FUENTES
+
+El portal usa estas tipografías en este orden de respaldo:
+  DIN Bold      para los títulos
+  DIN Regular   para el resto del texto
+  Roboto        para los detalles y los textos largos
+  Arial, Verdana, Geneva   si no está ninguna de las anteriores
+
+DIN es una fuente comercial y no se incluye en el proyecto.
+Si DIN está instalada en la PC se usa sola.
+Si no está instalada puedes copiar aquí tus propios archivos con estos nombres exactos:
+  DIN-Bold.woff2      (o .ttf / .otf)
+  DIN-Regular.woff2   (o .ttf / .otf)
+  Roboto-Regular.woff2  (o .ttf)
+
+Roboto es gratuita en fonts.google.com.
+Otra forma de usar Roboto sin copiar archivos es agregar FUENTES_WEB=1 en configuracion.txt.
+Así el navegador la pide a Google Fonts y necesita internet.

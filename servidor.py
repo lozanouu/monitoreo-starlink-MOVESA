@@ -6,6 +6,7 @@ Consulta la API de Starlink cada cierto tiempo, guarda el histórico en
 SQLite y sirve un panel web y una API JSON propia.
 """
 import json
+import math
 import os
 import random
 import sqlite3
@@ -64,6 +65,7 @@ PUERTO = int(os.environ.get("PUERTO", "8080"))
 HOST = os.environ.get("HOST", "127.0.0.1")  # 127.0.0.1 = solo esta PC; 0.0.0.0 = toda la red
 MINUTOS = max(5, int(os.environ.get("MINUTOS", "30")))
 ABRIR_NAVEGADOR = os.environ.get("ABRIR_NAVEGADOR", "1") != "0"
+FUENTES_WEB = os.environ.get("FUENTES_WEB", "").lower() in ("1", "si", "sí", "true")  # Roboto desde Google Fonts
 DEMO = os.environ.get("DEMO", "").lower() in ("1", "si", "sí", "true") or not (CLIENT_ID and CLIENT_SECRET)
 
 DB_RUTA = CARPETA / ("datos_demo.db" if DEMO else "datos.db")
@@ -227,6 +229,7 @@ def actualizar():
     if not _actualizando.acquire(blocking=False):
         return False, "Ya hay una actualización en curso."
     try:
+        set_estado("ultimo_intento", datetime.now(timezone.utc).isoformat(timespec="seconds"))
         resultados = generar_demo() if DEMO else consultar_api()
         guardar_resultados(resultados)
         set_estado("ultima_actualizacion", datetime.now(timezone.utc).isoformat(timespec="seconds"))
@@ -318,12 +321,37 @@ def ciclos():
             for f in filas]
 
 
+def _minutos_desde(texto):
+    if not texto:
+        return None
+    try:
+        t = datetime.fromisoformat(texto)
+    except ValueError:
+        return None
+    return max(0.0, (datetime.now(timezone.utc) - t).total_seconds() / 60)
+
+
 def estado():
+    ultima = get_estado("ultima_actualizacion")
+    error = get_estado("ultimo_error", "")
+    desde_ok = _minutos_desde(ultima)
+    desde_intento = _minutos_desde(get_estado("ultimo_intento"))
+    if DEMO:
+        nivel = "demo"
+    elif error:
+        nivel = "error"
+    elif desde_ok is None:
+        nivel = "esperando"
+    elif desde_ok > MINUTOS * 2 + 5:
+        nivel = "desactualizado"
+    else:
+        nivel = "ok"
+    base = desde_intento if desde_intento is not None else desde_ok
     return {
-        "sitio": SITIO, "demo": DEMO,
-        "ultima_actualizacion": get_estado("ultima_actualizacion"),
-        "ultimo_error": get_estado("ultimo_error", ""),
-        "cada_minutos": MINUTOS,
+        "sitio": SITIO, "demo": DEMO, "nivel": nivel,
+        "ultima_actualizacion": ultima, "ultimo_error": error, "cada_minutos": MINUTOS,
+        "minutos_desde_actualizacion": None if desde_ok is None else round(desde_ok, 1),
+        "minutos_hasta_proxima": None if base is None else max(0, math.ceil(MINUTOS - base)),
     }
 
 
@@ -368,7 +396,18 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta is None:
             return
         if ruta in ("/", "/index.html"):
-            self.responder(200, (CARPETA / "index.html").read_bytes(), "text/html; charset=utf-8")
+            html = (CARPETA / "index.html").read_text(encoding="utf-8")
+            enlace = ('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto&display=swap">'
+                      if FUENTES_WEB else "")
+            self.responder(200, html.replace("<!--FUENTES_WEB-->", enlace).encode("utf-8"), "text/html; charset=utf-8")
+        elif ruta.startswith("/fuentes/"):
+            nombre = ruta[len("/fuentes/"):]
+            tipos = {".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf"}
+            archivo = CARPETA / "fuentes" / nombre
+            if "/" in nombre or "\\" in nombre or archivo.suffix.lower() not in tipos or not archivo.is_file():
+                self.responder(404, {"error": "No encontrado"})
+            else:
+                self.responder(200, archivo.read_bytes(), tipos[archivo.suffix.lower()])
         elif ruta == "/api/resumen":
             self.responder(200, resumen())
         elif ruta == "/api/diario":
