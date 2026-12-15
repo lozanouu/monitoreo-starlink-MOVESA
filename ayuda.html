@@ -1,0 +1,155 @@
+<!-- Contenido de la ayuda del portal (manual de uso y preguntas frecuentes).
+     Se carga dentro del botón Ayuda. Cada <details> es una sección; para agregar una, copia uno y cambia el texto. -->
+<h4 class="ay-grupo">Manual de uso</h4>
+
+<details class="ay" open>
+<summary>¿Para qué sirve este portal?</summary>
+<p>Muestra cuántos datos de internet se han consumido en la sucursal Trojes (Starlink) y cuánto falta para llegar al plan de 500 GB. También registra las caídas del servicio y genera informes en Excel para gerencia. Solo lee información de Starlink: no cambia nada en la cuenta ni en la antena.</p>
+<p>Los periodos van del día 28 al 27 de cada mes, igual que la suscripción, no de mes a mes.</p>
+</details>
+
+<details class="ay">
+<summary>Botones de arriba: modo claro u oscuro, Actualizar ahora y Ayuda</summary>
+<ul>
+<li><b>Modo oscuro / Modo claro:</b> cambia los colores de la pantalla. El portal recuerda tu elección en ese navegador. La primera vez usa el modo que tenga tu computadora.</li>
+<li><b>Actualizar ahora:</b> consulta a Starlink en el momento sin esperar a la próxima consulta automática. Úsalo si acabas de reiniciar el portal o quieres ver el dato más nuevo.</li>
+<li><b>Ayuda:</b> abre esta ventana.</li>
+</ul>
+</details>
+
+<details class="ay">
+<summary>Monitor de estado (el recuadro con el ícono de pantalla)</summary>
+<p>Indica si el portal está logrando hablar con Starlink. El ícono y el color cambian según el estado:</p>
+<ul>
+<li><b>Conectado con Starlink (verde):</b> todo normal, los datos se actualizan solos.</li>
+<li><b>Datos desactualizados (ámbar):</b> hace rato que no se logra consultar a Starlink. Revisa que el servidor siga encendido y con internet.</li>
+<li><b>Sin conexión con Starlink (rojo):</b> la última consulta falló. Se reintenta sola o puedes presionar Actualizar ahora. Debajo se muestra el motivo técnico, útil para soporte.</li>
+<li><b>Modo demo (azul):</b> los datos son inventados porque faltan las credenciales en <code>configuracion.txt</code>.</li>
+<li><b>Esperando la primera consulta (gris):</b> acaba de arrancar. En unos segundos aparecen los datos.</li>
+</ul>
+<p>A la derecha se ve la última consulta, cuánto falta para la próxima y la frecuencia.</p>
+</details>
+
+<details class="ay">
+<summary>Cambiar cada cuánto se actualiza (botón Editar)</summary>
+<p>Junto a "Frecuencia" está el botón <b>Editar</b>. Elige uno de los tiempos rápidos (5 min, 15 min, 30 min, 1 hora, 3 horas) o escribe los minutos que quieras, entre 5 y 1440 (un día). Al guardar, el cambio se aplica enseguida y queda guardado aunque reinicies el portal.</p>
+<p>Con 30 minutos es suficiente: Starlink reporta el consumo por día, así que consultar más seguido no da datos más precisos.</p>
+</details>
+
+<details class="ay">
+<summary>Las tarjetas de consumo</summary>
+<ul>
+<li><b>Ciclo actual:</b> en qué día va el periodo (por ejemplo, día 18 de 30) y sus fechas de inicio y fin.</li>
+<li><b>Datos prioritarios usados:</b> lo consumido del plan de 500 GB, con el porcentaje y una barra. Es el dato que cuenta contra el plan.</li>
+<li><b>Consumo promedio semanal:</b> el promedio diario del periodo multiplicado por 7. Debajo se ve el presupuesto semanal, que es el plan dividido entre las semanas del periodo (500 GB en 30 días son unos 116.7 GB por semana). La barra se pone amarilla sobre 85% del presupuesto y roja sobre 100%. También muestra lo consumido en los últimos 7 días.</li>
+<li><b>Datos estándar:</b> tráfico de prioridad baja o sin prioridad.</li>
+<li><b>Promedio diario:</b> prioritarios del periodo divididos entre los días transcurridos.</li>
+<li><b>Proyección fin de ciclo:</b> cuánto se llegaría a consumir al terminar el periodo si se mantiene el ritmo actual. Dice si superaría el límite o si queda dentro.</li>
+</ul>
+</details>
+
+<details class="ay">
+<summary>Gráfica de consumo diario</summary>
+<p>Cada barra es un día de los últimos 45. Los colores son prioritario, estándar y no facturable. Pasa el cursor sobre una barra para ver el detalle de ese día. Si un día no tiene barra es que no hubo consumo registrado.</p>
+</details>
+
+<details class="ay">
+<summary>Caídas del servicio</summary>
+<p>Muestra las caídas del periodo actual: cuántas fueron, el tiempo total sin servicio, la disponibilidad en porcentaje, la caída más larga y una lista con la fecha, la hora y la duración de cada una.</p>
+<p>Starlink no informa caídas, así que se infieren de la antena, que reporta cada 15 segundos:</p>
+<ul>
+<li><b>Pérdida de conexión:</b> durante un minuto se perdió el 90% o más de los pings.</li>
+<li><b>Antena sin señal:</b> la antena casi no reportó (apagada, sin internet o sin energía).</li>
+<li>Cuenta como caída si dura <b>2 minutos o más seguidos</b>.</li>
+<li><b>Sigue en curso:</b> aparece cuando la caída todavía no termina.</li>
+</ul>
+<p>Abajo se indica la <b>cobertura</b>: qué parte del periodo pudo medir el portal. Si es menor a 100%, el portal estuvo apagado esos ratos y no se sabe si hubo caídas.</p>
+<p>Si ves un aviso rojo, falta el permiso <b>Device telemetry (Read)</b> en la cuenta de servicio de Starlink.</p>
+</details>
+
+<details class="ay">
+<summary>Histórico de periodos e informes en Excel</summary>
+<p>La tabla muestra los últimos 6 periodos con datos: consumo prioritario, % del límite, promedios diario y semanal, estándar y la columna <b>vs anterior</b>, que compara el promedio diario con el periodo anterior (verde si bajó, rojo si subió). Sirve para comparar mes a mes.</p>
+<p>En cada fila está el botón del informe:</p>
+<ul>
+<li><b>Descargar:</b> periodo cerrado. Su informe se guardó solo en el portal 2 días después de cerrar y no cambia más.</li>
+<li><b>Generar y descargar:</b> periodo en curso (o recién cerrado). El informe se arma en el momento con los datos de hoy y no se guarda.</li>
+</ul>
+<p>El Excel trae las hojas Resumen (tarjetas, gráficas y lectura rápida), Diario, Comparativo, Caídas (si hubo datos medidos) y Notas. Las fórmulas son reales, así que se pueden editar. Si hay más de 6 periodos, se borra el informe guardado más antiguo. Los periodos sin datos no generan archivo.</p>
+</details>
+
+<details class="ay">
+<summary>Configuración (para soporte IT)</summary>
+<p>Todo se configura en el archivo <code>configuracion.txt</code>, dentro de la carpeta del portal. Después de cambiarlo hay que cerrar y volver a abrir <code>INICIAR.bat</code>.</p>
+<ul>
+<li><code>STARLINK_CLIENT_ID</code> y <code>STARLINK_CLIENT_SECRET</code>: credenciales de la cuenta de servicio de Starlink. Necesita los permisos <b>Service plan (Read)</b> y <b>Device telemetry (Read)</b>.</li>
+<li><code>LIMITE_GB</code>: plan de datos prioritarios. Por defecto 500.</li>
+<li><code>NOMBRE_SITIO</code>: nombre que sale en el portal y en el informe (Trojes).</li>
+<li><code>PREFIJO</code>: subruta del portal. Por defecto <code>/starlink</code>, o sea <code>http://servidor:8080/starlink/</code>. Vacío usa la raíz.</li>
+<li><code>PUERTO</code> (8080), <code>HOST</code> (127.0.0.1 = solo esta PC; 0.0.0.0 = toda la red) y <code>MINUTOS</code> (frecuencia inicial).</li>
+<li><code>FUENTES_WEB=1</code>: descarga la tipografía Roboto de Google.</li>
+</ul>
+<p>Los datos se guardan en <code>datos.db</code> y los informes en la carpeta <code>informes</code>. Para respaldar o mover el portal, copia esas dos cosas.</p>
+</details>
+
+<h4 class="ay-grupo">Preguntas frecuentes</h4>
+
+<details class="ay">
+<summary>¿Qué es prioritario, estándar y no facturable?</summary>
+<p><b>Prioritario</b> es el tráfico que cuenta contra el plan de 500 GB. <b>Estándar</b> es de prioridad baja o sin prioridad. <b>No facturable</b> es tráfico que Starlink no cobra ni cuenta para el plan.</p>
+</details>
+
+<details class="ay">
+<summary>¿Por qué dice "Modo demo" y los datos no son reales?</summary>
+<p>Porque en <code>configuracion.txt</code> faltan el Client ID o el Client Secret, o todavía dicen "pega-aqui". Pégalos, guarda el archivo y reinicia el portal. Los datos de demo se guardan aparte y no se mezclan con los reales.</p>
+</details>
+
+<details class="ay">
+<summary>¿Por qué un número no coincide exacto con la app de Starlink?</summary>
+<p>El portal muestra lo que entrega la API de Starlink por día, que puede llevar un pequeño retraso. Un día puede cambiar un poco hasta que Starlink lo complete. Si hay una diferencia grande, revisa que los periodos 28 a 28 coincidan con tu factura y avisa a soporte.</p>
+</details>
+
+<details class="ay">
+<summary>¿Cómo cambio el plan de 500 GB?</summary>
+<p>Cambia <code>LIMITE_GB</code> en <code>configuracion.txt</code> y reinicia el portal. Todo el panel y los informes nuevos usarán el valor nuevo. Los informes ya guardados de periodos cerrados no se rehacen.</p>
+</details>
+
+<details class="ay">
+<summary>¿Por qué no aparecen caídas anteriores a la instalación?</summary>
+<p>Starlink guarda la telemetría solo 8 horas, así que no hay historial hacia atrás. El portal empieza a medir desde que recibe datos de la antena y guarda 200 días de minutos.</p>
+</details>
+
+<details class="ay">
+<summary>¿Qué pasa si se apaga la computadora o el servidor?</summary>
+<p>El consumo no se pierde: al encender, el portal vuelve a pedir los datos a Starlink. Las caídas sí: los minutos con el portal apagado, a partir de 8 horas, no se pueden recuperar y bajan el porcentaje de cobertura. Por eso conviene dejarlo en un equipo encendido siempre.</p>
+</details>
+
+<details class="ay">
+<summary>La disponibilidad dice 100% pero la gente reportó fallas</summary>
+<p>Se miden caídas de 2 minutos o más vistas desde la antena. Una falla dentro de la red de la sucursal (Wi-Fi, switch, Mikrotik) o cortes menores a 2 minutos no aparecen. También revisa la cobertura: si es baja, el portal no estaba midiendo en ese momento.</p>
+</details>
+
+<details class="ay">
+<summary>¿Cómo comparo un mes contra otro?</summary>
+<p>Mira la columna <b>vs anterior</b> del histórico, o descarga dos informes (Descargar en cada fila) y compáralos. La hoja Comparativo de cada informe ya incluye los 2 periodos previos.</p>
+</details>
+
+<details class="ay">
+<summary>¿Puedo abrirlo desde otra computadora?</summary>
+<p>Sí. En <code>configuracion.txt</code> pon <code>HOST=0.0.0.0</code>, reinicia, y abre <code>http://IP-del-servidor:8080/starlink/</code>. Permite el puerto 8080 en el firewall solo para la red interna de MOVESA. <b>El portal no tiene usuario ni contraseña</b>: no lo expongas a internet.</p>
+</details>
+
+<details class="ay">
+<summary>Sale un error rojo o "Datos desactualizados", ¿qué reviso?</summary>
+<ol>
+<li>Que el servidor esté encendido, con internet y con la ventana de <code>INICIAR.bat</code> abierta.</li>
+<li>Presiona <b>Actualizar ahora</b> y lee el motivo que aparece en el monitor de estado.</li>
+<li>Si dice HTTP 401 o credenciales, revisa el Client ID y el Client Secret. Si la cuenta de servicio se borró, crea otra.</li>
+<li>Si dice HTTP 403, falta un permiso en la cuenta de servicio de Starlink.</li>
+</ol>
+</details>
+
+<details class="ay">
+<summary>¿Es seguro? ¿Gasta datos del plan?</summary>
+<p>El portal solo lee, con una cuenta de servicio de permisos de lectura. El consumo de datos de sus consultas es mínimo. El Client Secret solo debe estar en <code>configuracion.txt</code>: no lo pegues en chats ni lo subas a GitHub (el archivo está excluido del repositorio).</p>
+</details>

@@ -650,6 +650,12 @@ class Manejador(BaseHTTPRequestHandler):
             enlace = ('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto&display=swap">'
                       if FUENTES_WEB else "")
             self.responder(200, html.replace("<!--FUENTES_WEB-->", enlace).encode("utf-8"), "text/html; charset=utf-8")
+        elif ruta == "/ayuda.html":
+            archivo = CARPETA / "ayuda.html"
+            if archivo.is_file():
+                self.responder(200, archivo.read_bytes(), "text/html; charset=utf-8")
+            else:
+                self.responder(404, {"error": "No encontrado"})
         elif ruta.startswith("/fuentes/"):
             nombre = ruta[len("/fuentes/"):]
             tipos = {".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf"}

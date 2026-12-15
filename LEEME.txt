@@ -43,6 +43,10 @@ Abajo del panel está el Histórico de periodos (28 a 28) con los últimos 6 per
 El archivo .xlsx trae resumen, consumo diario, comparativo, caídas y notas. Las fórmulas quedan vivas y el autor es el nombre de la PC.
 No necesita instalar nada: la librería XlsxWriter viene en la carpeta xlsxwriter (licencia BSD incluida).
 
+AYUDA DENTRO DEL PORTAL
+Botón Ayuda (arriba a la derecha): manual de uso y preguntas frecuentes con buscador. El texto está en ayuda.html y se puede editar
+con cualquier editor de texto: cada pregunta es un bloque <details>. Si se agrega una función nueva al portal, hay que sumarle su explicación ahí.
+
 CAIDAS DEL SERVICIO
 Sección Caídas del servicio en el panel y hoja Caídas en el informe Excel.
 Starlink no informa caídas. Se infieren de la telemetría de la antena (una muestra cada 15 segundos), que el portal lee sin parar:

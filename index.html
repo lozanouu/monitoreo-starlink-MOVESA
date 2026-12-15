@@ -108,6 +108,26 @@
   .mini-tarjetas { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:14px; }
   .mini-tarjetas .tarjeta .v { font-size:22px; }
   #panel-caidas th, #panel-caidas td { text-align:left; }
+  dialog.ayuda-dlg { width:min(820px, 94vw); max-height:88vh; padding:0; display:none; flex-direction:column; }
+  dialog.ayuda-dlg[open] { display:flex; }
+  .ay-cab { padding:18px 22px 12px; border-bottom:1px solid var(--borde); }
+  .ay-cab .fila { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .ay-cab h3 { margin:0; }
+  .ay-cab input[type=search] { width:100%; margin-top:10px; padding:9px 12px; font-size:15px; font-family:var(--f-roboto); color:var(--texto);
+                                 background:var(--fondo); border:1px solid var(--borde); border-radius:6px; }
+  .ay-cab input[type=search]:focus-visible { outline:2px solid var(--prior); outline-offset:2px; }
+  .ay-cuerpo { overflow-y:auto; padding:6px 22px 20px; font-family:var(--f-roboto); font-size:14px; line-height:1.5; }
+  .ay-grupo { font-family:var(--f-din); font-weight:700; font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--suave); margin:18px 0 6px; }
+  details.ay { border-bottom:1px solid var(--borde); }
+  details.ay summary { cursor:pointer; padding:11px 2px; font-family:var(--f-din); font-weight:700; font-size:15px; list-style:none; display:flex; gap:8px; }
+  details.ay summary::before { content:'+'; width:14px; flex:none; color:var(--suave); }
+  details.ay[open] summary::before { content:'–'; }
+  details.ay summary::-webkit-details-marker { display:none; }
+  details.ay summary:focus-visible { outline:2px solid var(--prior); outline-offset:2px; }
+  details.ay > :not(summary) { margin:0 0 10px 22px; }
+  details.ay ul, details.ay ol { padding-left:18px; } details.ay li { margin:4px 0; }
+  details.ay code { font-size:12.5px; background:var(--fondo); padding:1px 5px; border-radius:4px; }
+  .ay-vacio { padding:18px 2px; color:var(--suave); }
   .etiqueta { display:inline-block; padding:1px 8px; border-radius:10px; font-family:var(--f-roboto); font-size:11px; border:1px solid var(--borde); color:var(--suave); }
   .etiqueta.vivo { border-color:var(--alerta); color:var(--alerta); }
   .tabla-ancha { overflow-x:auto; }
@@ -140,6 +160,7 @@
   </div>
   <div class="botones">
     <button id="btn-tema" class="sec" onclick="alternarTema()" aria-label="Cambiar entre modo claro y oscuro">Modo oscuro</button>
+    <button id="btn-ayuda" class="sec" onclick="abrirAyuda()">Ayuda</button>
     <button id="btn" onclick="actualizarAhora()">Actualizar ahora</button>
   </div>
 </header>
@@ -218,6 +239,14 @@
     <tbody id="tabla-ciclos"></tbody></table></div>
   </div>
 </main>
+
+<dialog id="dlg-ayuda" class="ayuda-dlg" aria-labelledby="ay-titulo">
+  <div class="ay-cab">
+    <div class="fila"><h3 id="ay-titulo">Ayuda del portal</h3><button type="button" class="sec mini" onclick="$('dlg-ayuda').close()">Cerrar</button></div>
+    <input type="search" id="ay-buscar" placeholder="Buscar en la ayuda (por ejemplo: caídas, informe, límite)" aria-label="Buscar en la ayuda" autocomplete="off">
+  </div>
+  <div class="ay-cuerpo" id="ay-cuerpo">Cargando…</div>
+</dialog>
 
 <dialog id="dlg-frec" aria-labelledby="f-titulo">
   <form onsubmit="guardarFrecuencia(event)">
@@ -306,6 +335,38 @@ async function descargarInforme(inicio, boton) {
   } catch (e) { alert(e.message); }
   boton.disabled = false; boton.textContent = txt;
 }
+
+let ayudaCargada = false;
+async function abrirAyuda() {
+  $('dlg-ayuda').showModal();
+  if (!ayudaCargada) {
+    try {
+      const r = await fetch('ayuda.html');
+      if (!r.ok) throw new Error();
+      $('ay-cuerpo').innerHTML = await r.text() + '<div class="ay-vacio" id="ay-vacio" hidden>No se encontró nada con esa búsqueda.</div>';
+      ayudaCargada = true;
+    } catch (e) { $('ay-cuerpo').textContent = 'No se pudo cargar la ayuda. Intenta de nuevo.'; return; }
+  }
+  $('ay-buscar').focus();
+}
+function filtrarAyuda() {
+  const q = $('ay-buscar').value.trim().toLowerCase();
+  const sin = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');  // buscar sin importar los acentos
+  let visibles = 0;
+  document.querySelectorAll('#ay-cuerpo details.ay').forEach(d => {
+    const coincide = !q || sin(d.textContent.toLowerCase()).includes(sin(q));
+    d.hidden = !coincide;
+    if (q && coincide) d.open = true;
+    if (coincide) visibles++;
+  });
+  document.querySelectorAll('#ay-cuerpo .ay-grupo').forEach(g => {  // oculta el título del grupo si no le queda nada
+    let n = g.nextElementSibling, hay = false;
+    while (n && !n.classList.contains('ay-grupo')) { if (n.matches('details.ay') && !n.hidden) hay = true; n = n.nextElementSibling; }
+    g.hidden = !hay;
+  });
+  const v = $('ay-vacio'); if (v) v.hidden = visibles > 0;
+}
+$('ay-buscar').addEventListener('input', filtrarAyuda);
 
 function dur(min) {
   if (min < 60) return min + ' min';
