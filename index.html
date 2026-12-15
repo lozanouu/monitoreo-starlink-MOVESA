@@ -24,8 +24,9 @@
          local("DIN Next LT Pro Regular"), local("D-DIN"), local("DIN"),
          url("fuentes/DIN-Regular.woff2") format("woff2"), url("fuentes/DIN-Regular.ttf") format("truetype"), url("fuentes/DIN-Regular.otf") format("opentype"); }
   @font-face { font-family:"Roboto"; font-weight:400; font-style:normal;
-    src: local("Roboto"), local("Roboto-Regular"), local("Roboto Regular"),
-         url("fuentes/Roboto-Regular.woff2") format("woff2"), url("fuentes/Roboto-Regular.ttf") format("truetype"); }
+    src: url("fuentes/Roboto-Regular.ttf") format("truetype"), local("Roboto"), local("Roboto-Regular"), local("Roboto Regular"); }
+  @font-face { font-family:"Roboto"; font-weight:700; font-style:normal;
+    src: url("fuentes/Roboto-Bold.ttf") format("truetype"), local("Roboto Bold"), local("Roboto-Bold"); }
   :root { --f-din:"DIN", Arial, Verdana, Geneva, sans-serif; --f-roboto:"Roboto", Arial, Verdana, Geneva, sans-serif;
           color-scheme:light; --fondo:#f4f5f7; --tarjeta:#fff; --texto:#1f2937; --suave:#6b7280; --borde:#e5e7eb;
           --prior:#2563eb; --estand:#0d9488; --nofact:#9ca3af; --alerta:#b91c1c;
@@ -128,6 +129,10 @@
   details.ay ul, details.ay ol { padding-left:18px; } details.ay li { margin:4px 0; }
   details.ay code { font-size:12.5px; background:var(--fondo); padding:1px 5px; border-radius:4px; }
   .ay-vacio { padding:18px 2px; color:var(--suave); }
+  .archivos { display:flex; gap:6px; flex-wrap:wrap; }
+  .consol-txt { font-family:var(--f-roboto); font-size:14px; line-height:1.5; margin:0 0 10px; }
+  .consol-botones { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
   .etiqueta { display:inline-block; padding:1px 8px; border-radius:10px; font-family:var(--f-roboto); font-size:11px; border:1px solid var(--borde); color:var(--suave); }
   .etiqueta.vivo { border-color:var(--alerta); color:var(--alerta); }
   .tabla-ancha { overflow-x:auto; }
@@ -230,12 +235,26 @@
     </div>
   </div>
 
+  <div class="panel" id="panel-consol">
+    <div class="acciones-panel">
+      <h2>Consolidado de 6 meses</h2>
+      <span class="sub" id="cons-rango"></span>
+    </div>
+    <p class="consol-txt" id="cons-txt">Cargando…</p>
+    <div class="barra"><div id="cons-barra"></div></div>
+    <div class="consol-botones">
+      <button type="button" class="descarga-cons" data-url="api/consolidado?formato=xlsx" disabled>Excel consolidado</button>
+      <button type="button" class="sec descarga-cons" data-url="api/consolidado?formato=diario" disabled>CSV consumo diario</button>
+      <button type="button" class="sec descarga-cons" data-url="api/consolidado?formato=caidas" disabled>CSV caídas</button>
+    </div>
+  </div>
+
   <div class="panel">
     <div class="acciones-panel">
       <h2>Histórico de periodos (28 a 28)</h2>
       <span class="sub">Últimos 6 periodos con datos. Los informes de periodos cerrados quedan guardados en el portal.</span>
     </div>
-    <div class="tabla-ancha"><table><thead><tr><th>Periodo</th><th>Prioritario (GB)</th><th>% del límite</th><th>Prom. diario (GB)</th><th>Prom. semanal (GB)</th><th>Estándar (GB)</th><th>vs anterior</th><th>Informe</th></tr></thead>
+    <div class="tabla-ancha"><table><thead><tr><th>Periodo</th><th>Prioritario (GB)</th><th>% del límite</th><th>Prom. diario (GB)</th><th>Prom. semanal (GB)</th><th>Estándar (GB)</th><th>vs anterior</th><th>Archivos</th></tr></thead>
     <tbody id="tabla-ciclos"></tbody></table></div>
   </div>
 </main>
@@ -322,15 +341,15 @@ async function guardarFrecuencia(ev) {
 document.querySelectorAll('#f-chips .chip').forEach(c => c.addEventListener('click', () => { $('f-min').value = c.dataset.m; marcarChips(); }));
 $('f-min').addEventListener('input', marcarChips);
 
-async function descargarInforme(inicio, boton) {
+async function descargarArchivo(url, boton) {
   const txt = boton.textContent; boton.disabled = true; boton.textContent = 'Generando…';
   try {
-    const r = await fetch('api/informe?inicio=' + encodeURIComponent(inicio));
-    if (!r.ok) { let m = 'No se pudo generar el informe.'; try { m = (await r.json()).error || m; } catch (e) {} throw new Error(m); }
+    const r = await fetch(url);
+    if (!r.ok) { let m = 'No se pudo generar el archivo.'; try { m = (await r.json()).error || m; } catch (e) {} throw new Error(m); }
     const blob = await r.blob();
     const m = /filename\*=UTF-8''([^;]+)/.exec(r.headers.get('Content-Disposition') || '');
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = m ? decodeURIComponent(m[1]) : 'informe-starlink.xlsx';
+    a.href = URL.createObjectURL(blob); a.download = m ? decodeURIComponent(m[1]) : 'starlink';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   } catch (e) { alert(e.message); }
   boton.disabled = false; boton.textContent = txt;
@@ -367,6 +386,24 @@ function filtrarAyuda() {
   const v = $('ay-vacio'); if (v) v.hidden = visibles > 0;
 }
 $('ay-buscar').addEventListener('input', filtrarAyuda);
+
+function fmtFecha(iso) { const [a, m, d] = iso.split('-'); return d + '/' + m + '/' + a; }
+function pintarConsolidado(c) {
+  const botones = document.querySelectorAll('.descarga-cons');
+  botones.forEach(b => b.disabled = !c.disponible);
+  $('cons-barra').style.width = Math.round(c.cerrados / c.necesarios * 100) + '%';
+  if (c.disponible) {
+    $('cons-rango').textContent = fmtFecha(c.desde) + ' al ' + fmtFecha(c.hasta);
+    $('cons-txt').textContent = 'Ya hay ' + c.necesarios + ' periodos cerrados. Puedes descargar el consumo de todo el tiempo en un solo Excel (resumen, gráficas, diario y caídas) o en CSV.';
+  } else {
+    $('cons-rango').textContent = '';
+    $('cons-txt').textContent = 'Se habilita cuando se cumplan ' + c.necesarios + ' periodos cerrados (unos 6 meses). Van ' + c.cerrados + ' de ' + c.necesarios + '.' +
+      (c.fecha_estimada ? ' Fecha estimada: ' + fmtFecha(c.fecha_estimada) + '.' : '');
+  }
+}
+document.querySelector('#panel-consol').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-url]'); if (b && !b.disabled) descargarArchivo(b.dataset.url, b);
+});
 
 function dur(min) {
   if (min < 60) return min + ' min';
@@ -414,8 +451,8 @@ function pintarEstado(est) {
 }
 
 async function cargar() {
-  const [est, res, dia, cic, cai] = await Promise.all([
-    json('api/estado'), json('api/resumen'), json('api/diario?dias=45'), json('api/ciclos'), json('api/caidas')]);
+  const [est, res, dia, cic, cai, con] = await Promise.all([
+    json('api/estado'), json('api/resumen'), json('api/diario?dias=45'), json('api/ciclos'), json('api/caidas'), json('api/consolidado')]);
   $('titulo').textContent = 'Consumo de internet Starlink – ' + est.sitio;
   pintarEstado(est);
   $('actualizado').textContent = est.ultima_actualizacion
@@ -442,6 +479,7 @@ async function cargar() {
   }
   datosDiarios = dia;
   pintarCaidas(cai);
+  pintarConsolidado(con);
   dibujar();
   $('tabla-ciclos').innerHTML = cic.map((c, i) => {
     const ant = cic[i + 1];  // los periodos vienen del más reciente al más antiguo
@@ -451,14 +489,17 @@ async function cargar() {
       vs = `<span class="${v > 0 ? 'sube' : 'baja'}">${v > 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
     }
     const estado = c.en_curso ? `En curso (día ${c.dias_transcurridos} de ${c.dias})` : (c.archivado ? 'Cerrado y guardado' : 'Cerrado');
-    const btn = `<button type="button" class="sec mini descarga" data-inicio="${c.inicio}">${c.archivado ? 'Descargar' : 'Generar y descargar'}</button>`;
+    const q = '?inicio=' + encodeURIComponent(c.inicio);
+    const btn = `<div class="archivos"><button type="button" class="sec mini descarga" data-url="api/informe${q}">${c.archivado ? 'Excel' : 'Excel (al momento)'}</button>` +
+                `<button type="button" class="sec mini descarga" data-url="api/csv${q}&tipo=diario">CSV consumo</button>` +
+                `<button type="button" class="sec mini descarga" data-url="api/csv${q}&tipo=caidas">CSV caídas</button></div>`;
     return `<tr><td>${c.inicio} al ${c.fin}<small>${estado}</small></td><td>${c.prioridad_gb.toFixed(1)}</td><td>${c.porcentaje}%</td>` +
            `<td>${c.promedio_diario_gb.toFixed(1)}</td><td>${c.promedio_semanal_gb.toFixed(1)}</td><td>${c.estandar_gb.toFixed(1)}</td><td>${vs}</td><td>${btn}</td></tr>`;
   }).join('');
 }
 
 $('tabla-ciclos').addEventListener('click', ev => {
-  const b = ev.target.closest('button[data-inicio]'); if (b) descargarInforme(b.dataset.inicio, b);
+  const b = ev.target.closest('button[data-url]'); if (b) descargarArchivo(b.dataset.url, b);
 });
 
 async function actualizarAhora() {

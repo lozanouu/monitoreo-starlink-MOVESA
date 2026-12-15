@@ -384,3 +384,232 @@ def crear_informe(destino, *, sitio, inicio, fin, hoy, filas, limite_gb, previos
         nt.write(2 + k, 1, b, F(text_wrap=True, valign="top"))
         nt.set_row(2 + k, 30)
     wb.close()
+
+
+def crear_consolidado(destino, *, sitio, limite_gb, periodos, hoy, empresa="Motos y Vehículos S.A. (MOVESA)", nombre_pc=None):
+    """Excel consolidado de varios periodos cerrados (normalmente 6, de más antiguo a más reciente).
+
+    periodos: [{inicio, fin, filas:[(fecha, prior, estandar, nofact)], caidas: None | {eventos, resumen}}]
+    """
+    nombre_pc = nombre_pc or socket.gethostname()
+    n = len(periodos)
+    wb = xlsxwriter.Workbook(destino, {"in_memory": True, "default_format_properties": {"font_name": "Arial", "font_size": 10}})
+    wb.set_properties({"title": f"Consumo consolidado de {n} periodos - Starlink {sitio}",
+                       "subject": f"Del {periodos[0]['inicio']:%d/%m/%Y} al {periodos[-1]['fin']:%d/%m/%Y}",
+                       "author": nombre_pc, "company": empresa})
+    F = lambda **kw: wb.add_format(kw)
+    res, dia = wb.add_worksheet("Resumen"), wb.add_worksheet("Diario")
+    hay_cai = any(p["caidas"] for p in periodos)
+    cai = wb.add_worksheet("Caídas") if hay_cai else None
+    nt = wb.add_worksheet("Notas")
+    enc = F(bold=True, font_color="white", bg_color=NAVY, align="center", valign="vcenter", text_wrap=True, border=1, border_color=BORDE)
+    nota = F(italic=True, font_size=9, font_color="#6B7280")
+
+    # ---------------- Diario
+    total_dias = sum(len(p["filas"]) for p in periodos)
+    D0, D1 = 5, 4 + total_dias
+    dia.merge_range("A1:G1", f"Consumo diario de los {n} periodos (GB)", F(bold=True, font_size=14, font_color="white", bg_color=NAVY, valign="vcenter"))
+    dia.set_row(0, 26)
+    dia.write("A2", "Una fila por día. La columna N.º indica a qué periodo (hoja Resumen) pertenece.", nota)
+    for i, t in enumerate(["N.º periodo", "Fecha", "Día", "Prioritario (GB)", "Estándar (GB)", "No facturable (GB)", "Total (GB)"]):
+        dia.write(3, i, t, enc)
+    dia.set_row(3, 30)
+    r = D0
+    for k, p in enumerate(periodos, 1):
+        for j, (d, pr, es, nf) in enumerate(p["filas"]):
+            z = {"bg_color": CLARO} if k % 2 == 0 else {}
+            b = dict(border=1, border_color=BORDE, **z)
+            dia.write_number(r - 1, 0, k, F(num_format="0", align="center", **b))
+            dia.write_datetime(r - 1, 1, datetime(d.year, d.month, d.day), F(num_format=FECHA, align="left", **b))
+            dia.write_formula(r - 1, 2, f'=CHOOSE(WEEKDAY(B{r},2),"Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo")', F(align="left", **b), DIAS_ES[d.weekday()])
+            for col, v in ((3, pr), (4, es), (5, nf)):
+                dia.write_number(r - 1, col, v, F(num_format=NUM, align="right", **b))
+            dia.write_formula(r - 1, 6, f"=D{r}+E{r}+F{r}", F(num_format=NUM, align="right", **b), pr + es + nf)
+            r += 1
+    for col, w in zip("ABCDEFG", (12, 13, 12, 16, 15, 18, 13)):
+        dia.set_column(f"{col}:{col}", w)
+    dia.freeze_panes(4, 0); dia.autofilter(f"A4:G{D1}")
+    dia.set_landscape(); dia.fit_to_pages(1, 0); dia.set_paper(1)
+
+    # ---------------- Caídas
+    if cai:
+        cai.merge_range("A1:E1", "Caídas de los periodos medidos", F(bold=True, font_size=14, font_color="white", bg_color=NAVY, valign="vcenter"))
+        cai.set_row(0, 26)
+        cai.write("A2", "Solo hay datos desde que el portal empezó a recibir telemetría de la antena. Una caída dura 2 minutos o más seguidos.", nota)
+        for i, t in enumerate(["N.º periodo", "Inicio", "Fin", "Duración (min)", "Tipo"]):
+            cai.write(3, i, t, enc)
+        TIPOS = {"perdida": "Pérdida de conexión", "sin_senal": "Antena sin señal", "mixto": "Mixto"}
+        r = 5
+        for k, p in enumerate(periodos, 1):
+            for e in sorted((p["caidas"] or {"eventos": []})["eventos"], key=lambda e: e["inicio"]):
+                b = dict(border=1, border_color=BORDE)
+                cai.write_number(r - 1, 0, k, F(num_format="0", align="center", **b))
+                cai.write_datetime(r - 1, 1, e["inicio"], F(num_format="dd/mm/yyyy hh:mm", align="right", **b))
+                cai.write_datetime(r - 1, 2, e["fin"], F(num_format="dd/mm/yyyy hh:mm", align="right", **b))
+                cai.write_formula(r - 1, 3, f"=ROUND((C{r}-B{r})*1440,0)", F(num_format="#,##0", align="right", **b), e["minutos"])
+                cai.write(r - 1, 4, TIPOS.get(e["tipo"], e["tipo"]), F(align="left", **b))
+                r += 1
+        if r == 5:
+            cai.merge_range("A5:E5", "Sin caídas registradas en los periodos medidos.", F(italic=True, align="center", border=1, border_color=BORDE))
+        for col, w in zip("ABCDE", (12, 20, 20, 15, 28)):
+            cai.set_column(f"{col}:{col}", w)
+        cai.freeze_panes(4, 0)
+
+    # ---------------- Resumen
+    res.hide_gridlines(2)
+    res.merge_range("A1:Q1", f"CONSUMO CONSOLIDADO DE {n} PERIODOS - STARLINK", F(bold=True, font_size=18, font_color="white", bg_color=NAVY, valign="vcenter", indent=1))
+    res.set_row(0, 36)
+    res.merge_range("A2:Q2", f"Sucursal {sitio}  ·  {empresa}  ·  Del {periodos[0]['inicio']:%d/%m/%Y} al {periodos[-1]['fin']:%d/%m/%Y}",
+                    F(font_size=11, font_color="white", bg_color=NAVY2, valign="vcenter", indent=1))
+    res.set_row(1, 20)
+    lab = F(bold=True, bg_color=CLARO, border=1, border_color=BORDE)
+    res.write("A4", "Sitio", lab); res.write("B4", sitio, F(border=1, border_color=BORDE, font_color="#0000FF"))
+    res.write("A5", "Límite por periodo (GB)", lab); res.write_number("B5", limite_gb, F(border=1, border_color=BORDE, font_color="#0000FF", num_format="#,##0"))
+    res.write("A6", "Generado el", lab); res.write_datetime("B6", datetime(hoy.year, hoy.month, hoy.day), F(border=1, border_color=BORDE, font_color="#0000FF", num_format=FECHA, align="left"))
+    cabeceras = ["N.º", "Inicio", "Fin", "Días", "Prioritario (GB)", "Estándar (GB)", "No facturable (GB)", "Total (GB)", "% del límite",
+                 "Promedio diario (GB)", "Promedio semanal (GB)", "Variación del promedio diario", "Caídas", "Minutos sin servicio",
+                 "Minutos monitoreados", "Disponibilidad", "Límite (GB)"]
+    H = 8
+    for i, t in enumerate(cabeceras):
+        res.write(H - 1, i, t, enc)
+    res.set_row(H - 1, 44)
+    R0, R1 = H + 1, H + n
+    hist = []
+    prev_prom = None
+    def cel(nf=None, azul=False, **kw):
+        base = dict(border=1, border_color=BORDE, align="right", valign="vcenter", font_color="#0000FF" if azul else "#000000")
+        if nf:
+            base["num_format"] = nf
+        base.update(kw)  # lo que se pida aparte (por ejemplo align) reemplaza al valor por defecto
+        return F(**base)
+    tot = {"p": 0, "e": 0, "nf": 0, "dias": 0, "caid": 0, "mincai": 0}
+    for k, p in enumerate(periodos, 1):
+        r = R0 + k - 1
+        dias = (p["fin"] - p["inicio"]).days + 1
+        sp, se, sn = (sum(f[i] for f in p["filas"]) for i in (1, 2, 3))
+        prom = sp / dias
+        tot["p"] += sp; tot["e"] += se; tot["nf"] += sn; tot["dias"] += dias
+        res.set_row(r - 1, 22)
+        res.write_number(r - 1, 0, k, cel("0", align="center"))
+        res.write_datetime(r - 1, 1, datetime(p["inicio"].year, p["inicio"].month, p["inicio"].day), cel(FECHA, True))
+        res.write_datetime(r - 1, 2, datetime(p["fin"].year, p["fin"].month, p["fin"].day), cel(FECHA, True))
+        res.write_formula(r - 1, 3, f"=C{r}-B{r}+1", cel("0"), dias)
+        for col, letra, v in ((4, "D", sp), (5, "E", se), (6, "F", sn)):
+            res.write_formula(r - 1, col, f"=SUMIFS(Diario!${letra}${D0}:${letra}${D1},Diario!$A${D0}:$A${D1},$A{r})", cel(NUM), v)
+        res.write_formula(r - 1, 7, f"=E{r}+F{r}+G{r}", cel(NUM), sp + se + sn)
+        res.write_formula(r - 1, 8, f"=E{r}/$B$5", cel(PCT), sp / limite_gb)
+        res.write_formula(r - 1, 9, f"=E{r}/D{r}", cel(NUM), prom)
+        res.write_formula(r - 1, 10, f"=J{r}*7", cel(NUM), prom * 7)
+        if prev_prom:
+            res.write_formula(r - 1, 11, f"=IF(J{r - 1}>0,J{r}/J{r - 1}-1,0)", cel("+0.0%;-0.0%;0.0%"), prom / prev_prom - 1)
+        else:
+            res.write(r - 1, 11, "–", cel(align="right"))
+        c = p["caidas"]
+        if c:
+            ev, rs = c["eventos"], c["resumen"]
+            mc = sum(e["minutos"] for e in ev)
+            tot["caid"] += len(ev); tot["mincai"] += mc
+            res.write_number(r - 1, 12, len(ev), cel("0", True)); res.write_number(r - 1, 13, mc, cel("#,##0", True))
+            res.write_number(r - 1, 14, rs["monitoreados_min"], cel("#,##0", True))
+            disp = 1 - mc / rs["monitoreados_min"] if rs["monitoreados_min"] else "Sin medir"
+            res.write_formula(r - 1, 15, f'=IF(ISNUMBER(O{r}),IF(O{r}>0,1-N{r}/O{r},"Sin medir"),"Sin medir")', cel("0.00%"), disp)
+        else:
+            for col in (12, 13, 14):
+                res.write(r - 1, col, "Sin medir", cel(align="right"))
+            res.write_formula(r - 1, 15, f'=IF(ISNUMBER(O{r}),IF(O{r}>0,1-N{r}/O{r},"Sin medir"),"Sin medir")', cel("0.00%"), "Sin medir")
+        res.write_formula(r - 1, 16, "=$B$5", cel("#,##0"), limite_gb)
+        hist.append((p["inicio"], sp, prom))
+        prev_prom = prom
+    tt = dict(bold=True, bg_color="#E5E7EB")
+    rt, ra = R1 + 1, R1 + 2
+    res.set_row(rt - 1, 22); res.set_row(ra - 1, 22)
+    res.merge_range(rt - 1, 0, rt - 1, 2, f"Total de {n} periodos", F(align="left", border=1, border_color=BORDE, **tt))
+    res.merge_range(ra - 1, 0, ra - 1, 2, "Promedio por periodo", F(align="left", border=1, border_color=BORDE, **tt))
+    sumas = {3: tot["dias"], 4: tot["p"], 5: tot["e"], 6: tot["nf"], 7: tot["p"] + tot["e"] + tot["nf"]}
+    for col, v in sumas.items():
+        L = chr(65 + col)
+        res.write_formula(rt - 1, col, f"=SUM({L}{R0}:{L}{R1})", F(num_format=NUM if col > 3 else "0", align="right", border=1, border_color=BORDE, **tt), v)
+        res.write_formula(ra - 1, col, f"=AVERAGE({L}{R0}:{L}{R1})", F(num_format=NUM if col > 3 else "0.0", align="right", border=1, border_color=BORDE, **tt), v / n)
+    res.write_formula(rt - 1, 8, f"=E{rt}/($B$5*COUNT(A{R0}:A{R1}))", F(num_format=PCT, align="right", border=1, border_color=BORDE, **tt), tot["p"] / (limite_gb * n))
+    res.write_formula(ra - 1, 8, f"=AVERAGE(I{R0}:I{R1})", F(num_format=PCT, align="right", border=1, border_color=BORDE, **tt), tot["p"] / (limite_gb * n))
+    prom_g = tot["p"] / tot["dias"]
+    res.write_formula(rt - 1, 9, f"=E{rt}/D{rt}", F(num_format=NUM, align="right", border=1, border_color=BORDE, **tt), prom_g)
+    res.write_formula(ra - 1, 9, f"=AVERAGE(J{R0}:J{R1})", F(num_format=NUM, align="right", border=1, border_color=BORDE, **tt), sum(h[2] for h in hist) / n)
+    res.write_formula(rt - 1, 10, f"=J{rt}*7", F(num_format=NUM, align="right", border=1, border_color=BORDE, **tt), prom_g * 7)
+    res.write_formula(ra - 1, 10, f"=AVERAGE(K{R0}:K{R1})", F(num_format=NUM, align="right", border=1, border_color=BORDE, **tt), sum(h[2] for h in hist) / n * 7)
+    for col in (11, 14, 15, 16):
+        res.write(rt - 1, col, "", F(border=1, border_color=BORDE, **tt)); res.write(ra - 1, col, "", F(border=1, border_color=BORDE, **tt))
+    for col, L, v in ((12, "M", tot["caid"]), (13, "N", tot["mincai"])):
+        res.write_formula(rt - 1, col, f"=SUM({L}{R0}:{L}{R1})", F(num_format="#,##0", align="right", border=1, border_color=BORDE, **tt), v)
+        res.write(ra - 1, col, "", F(border=1, border_color=BORDE, **tt))
+    res.write(ra, 0, "Azul = dato de entrada. Negro = se calcula solo con las hojas Diario y Caídas. «Sin medir» = el portal aún no recibía telemetría de la antena en ese periodo.", nota)
+
+    mayor = max(hist, key=lambda h: h[1])
+    medidos = sum(1 for p in periodos if p["caidas"])
+    f0 = ra + 3
+    res.write(f0 - 2, 0, "Lectura rápida", F(bold=True, font_size=12, font_color=NAVY))
+    ancho = F(valign="vcenter", text_wrap=True)
+    lineas = [
+        (f'="• En {n} periodos se consumieron "&ROUND(E{rt},1)&" GB prioritarios: "&ROUND(E{ra},1)&" GB por periodo en promedio ("&ROUND(I{ra}*100,1)&"% del plan de "&B5&" GB)."',
+         f"• En {n} periodos se consumieron {round(tot['p'], 1):g} GB prioritarios: {round(tot['p'] / n, 1):g} GB por periodo en promedio ({round(tot['p'] / (limite_gb * n) * 100, 1):g}% del plan de {limite_gb:g} GB)."),
+        (f'="• El periodo de mayor consumo empezó el "&DAY(INDEX(B{R0}:B{R1},MATCH(MAX(E{R0}:E{R1}),E{R0}:E{R1},0)))&"/"&MONTH(INDEX(B{R0}:B{R1},MATCH(MAX(E{R0}:E{R1}),E{R0}:E{R1},0)))&"/"&YEAR(INDEX(B{R0}:B{R1},MATCH(MAX(E{R0}:E{R1}),E{R0}:E{R1},0)))&" con "&ROUND(MAX(E{R0}:E{R1}),1)&" GB."',
+         f"• El periodo de mayor consumo empezó el {mayor[0].day}/{mayor[0].month}/{mayor[0].year} con {round(mayor[1], 1):g} GB."),
+        (f'="• El promedio diario general fue de "&ROUND(J{rt},1)&" GB y el semanal de "&ROUND(K{rt},1)&" GB."',
+         f"• El promedio diario general fue de {round(prom_g, 1):g} GB y el semanal de {round(prom_g * 7, 1):g} GB."),
+    ]
+    if hay_cai:
+        lineas.append((f'="• Caídas registradas: "&M{rt}&" ("&N{rt}&" min sin servicio) en los periodos medidos."',
+                       f"• Caídas registradas: {tot['caid']} ({tot['mincai']} min sin servicio) en los periodos medidos ({medidos} de {n})."))
+        lineas[-1] = (lineas[-1][0], f"• Caídas registradas: {tot['caid']} ({tot['mincai']} min sin servicio) en los periodos medidos.")
+    for k, (fo, cache) in enumerate(lineas):
+        rr = f0 + k
+        res.merge_range(rr - 1, 0, rr - 1, 15, "", ancho)
+        res.write_formula(rr - 1, 0, fo, ancho, cache)
+    fg = f0 + len(lineas) + 1
+
+    barras = wb.add_chart({"type": "column"})
+    barras.add_series({"name": "Prioritario (GB)", "categories": ["Resumen", R0 - 1, 1, R1 - 1, 1], "values": ["Resumen", R0 - 1, 4, R1 - 1, 4],
+                       "fill": {"color": AZUL}, "border": {"color": AZUL}, "gap": 80, "data_labels": {"value": True, "num_format": "#,##0"}})
+    lin = wb.add_chart({"type": "line"})
+    lin.add_series({"name": "Límite del plan (GB)", "categories": ["Resumen", R0 - 1, 1, R1 - 1, 1], "values": ["Resumen", R0 - 1, 16, R1 - 1, 16],
+                    "line": {"color": "#B91C1C", "width": 1.75, "dash_type": "dash"}})
+    barras.combine(lin)
+    barras.set_title({"name": "Consumo prioritario por periodo (GB)", "name_font": {"size": 12}})
+    barras.set_x_axis({"name": "Inicio del periodo", "num_format": "dd/mm/yyyy", "text_axis": True})
+    barras.set_y_axis({"name": "GB", "num_format": "#,##0", "min": 0, "major_gridlines": {"visible": True, "line": {"color": "#E5E7EB"}}})
+    barras.set_legend({"position": "bottom"}); barras.set_chartarea({"border": {"color": BORDE}}); barras.set_size({"width": 720, "height": 330})
+    res.insert_chart(f"A{fg}", barras)
+    prom = wb.add_chart({"type": "line"})
+    prom.add_series({"name": "Promedio semanal (GB)", "categories": ["Resumen", R0 - 1, 1, R1 - 1, 1], "values": ["Resumen", R0 - 1, 10, R1 - 1, 10],
+                     "line": {"color": VERDE_AZUL, "width": 2.25}, "marker": {"type": "circle", "size": 6, "fill": {"color": VERDE_AZUL}}})
+    prom.set_title({"name": "Promedio semanal por periodo (GB)", "name_font": {"size": 12}})
+    prom.set_x_axis({"name": "Inicio del periodo", "num_format": "dd/mm/yyyy", "text_axis": True})
+    prom.set_y_axis({"name": "GB", "num_format": "#,##0", "min": 0, "major_gridlines": {"visible": True, "line": {"color": "#E5E7EB"}}})
+    prom.set_legend({"position": "bottom"}); prom.set_chartarea({"border": {"color": BORDE}}); prom.set_size({"width": 620, "height": 330})
+    res.insert_chart(f"H{fg}", prom)
+    for col, w in zip("ABCDEFGHIJKLMNOPQ", (24, 13, 13, 8, 14, 13, 15, 13, 12, 14, 14, 16, 9, 13, 14, 14, 12)):
+        res.set_column(f"{col}:{col}", w)
+    res.set_landscape(); res.set_paper(1); res.fit_to_pages(1, 1); res.activate()
+
+    # ---------------- Notas
+    nt.set_column("A:A", 30); nt.set_column("B:B", 95)
+    nt.merge_range("A1:B1", "Notas y supuestos", F(bold=True, font_size=14, font_color="white", bg_color=NAVY))
+    notas = [
+        ("Qué incluye", f"Los {n} últimos periodos de suscripción ya cerrados (28 a 27). Cada uno se calcula con sus fechas reales, así que su duración puede variar (28 a 31 días)."),
+        ("Fuente de los datos", "API de Starlink, consumo diario por línea de servicio, guardado por el portal."),
+        ("Límite del plan", f"{limite_gb:g} GB de datos prioritarios por periodo (celda B5 de Resumen, se puede corregir)."),
+        ("Promedio diario y semanal", "Prioritario del periodo entre sus días. El semanal es el diario por 7. Con estos promedios se puede comparar un periodo de 28 días contra uno de 31."),
+        ("Variación", "Cambio porcentual del promedio diario contra el periodo anterior de la tabla."),
+        ("Caídas", "Se infieren de la telemetría de la antena (una muestra cada 15 s); una caída son 2 minutos o más seguidos. Starlink no guarda historial, por eso solo hay datos desde que el portal empezó a medir: los periodos anteriores dicen «Sin medir»."),
+        ("Colores", "Texto azul = dato de entrada. Texto negro = fórmula."),
+        ("Generado por", f"Portal de consumo Starlink desde la computadora {nombre_pc}."),
+    ]
+    for k, (a, b) in enumerate(notas):
+        nt.write(2 + k, 0, a, F(bold=True, valign="top")); nt.write(2 + k, 1, b, F(text_wrap=True, valign="top")); nt.set_row(2 + k, 32)
+    wb.close()
+
+
+def generar_consolidado_bytes(**datos):
+    memoria = io.BytesIO()
+    crear_consolidado(memoria, **datos)
+    return memoria.getvalue()

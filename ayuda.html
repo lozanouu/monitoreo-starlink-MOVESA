@@ -70,12 +70,24 @@
 <details class="ay">
 <summary>Histórico de periodos e informes en Excel</summary>
 <p>La tabla muestra los últimos 6 periodos con datos: consumo prioritario, % del límite, promedios diario y semanal, estándar y la columna <b>vs anterior</b>, que compara el promedio diario con el periodo anterior (verde si bajó, rojo si subió). Sirve para comparar mes a mes.</p>
-<p>En cada fila está el botón del informe:</p>
+<p>En cada fila, la columna <b>Archivos</b> trae el informe en Excel y los CSV de ese periodo. El botón del Excel cambia según el caso:</p>
 <ul>
-<li><b>Descargar:</b> periodo cerrado. Su informe se guardó solo en el portal 2 días después de cerrar y no cambia más.</li>
-<li><b>Generar y descargar:</b> periodo en curso (o recién cerrado). El informe se arma en el momento con los datos de hoy y no se guarda.</li>
+<li><b>Excel:</b> periodo cerrado. Su informe se guardó solo en el portal 2 días después de cerrar y no cambia más.</li>
+<li><b>Excel (al momento):</b> periodo en curso (o recién cerrado). El informe se arma en el momento con los datos de hoy y no se guarda.</li>
 </ul>
 <p>El Excel trae las hojas Resumen (tarjetas, gráficas y lectura rápida), Diario, Comparativo, Caídas (si hubo datos medidos) y Notas. Las fórmulas son reales, así que se pueden editar. Si hay más de 6 periodos, se borra el informe guardado más antiguo. Los periodos sin datos no generan archivo.</p>
+</details>
+
+<details class="ay">
+<summary>Consolidado de 6 meses y archivos CSV</summary>
+<p><b>Consolidado de 6 meses:</b> es un panel que reúne el consumo de los últimos 6 periodos cerrados. Hasta que se cumplan, muestra cuántos van (por ejemplo, 3 de 6) y la fecha estimada. Esa fecha se calcula con el cierre de cada periodo más 2 días de espera para que Starlink termine de completar los datos. Cuando llega, se habilitan tres botones:</p>
+<ul>
+<li><b>Excel consolidado:</b> una tabla con los 6 periodos (consumo, porcentaje del límite, promedios, variación y caídas), dos gráficas, el consumo día por día y las caídas.</li>
+<li><b>CSV consumo diario:</b> una fila por día de los 6 periodos.</li>
+<li><b>CSV caídas:</b> la lista de caídas de los 6 periodos.</li>
+</ul>
+<p>Los periodos en que el portal todavía no medía caídas aparecen como «Sin medir» y no cuentan como cero caídas.</p>
+<p><b>CSV por periodo:</b> en cada fila del histórico, los botones <b>CSV consumo</b> y <b>CSV caídas</b> bajan los datos sin formato de ese periodo. Un CSV es una tabla en texto plano que sirve para llevar los números a otro sistema, como Power BI. Usa comas, fechas como 2026-12-15 y decimales con punto. Si Excel lo abre todo en una sola columna, usa Datos → Desde texto/CSV y elige la coma como separador. Los tipos de caída son <code>perdida</code>, <code>sin_senal</code> y <code>mixto</code>.</p>
 </details>
 
 <details class="ay">

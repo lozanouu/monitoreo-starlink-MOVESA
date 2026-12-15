@@ -43,6 +43,13 @@ Abajo del panel está el Histórico de periodos (28 a 28) con los últimos 6 per
 El archivo .xlsx trae resumen, consumo diario, comparativo, caídas y notas. Las fórmulas quedan vivas y el autor es el nombre de la PC.
 No necesita instalar nada: la librería XlsxWriter viene en la carpeta xlsxwriter (licencia BSD incluida).
 
+CSV Y CONSOLIDADO DE 6 MESES
+- Histórico: cada periodo tiene botones Excel, CSV consumo y CSV caídas. API: GET /starlink/api/csv?tipo=diario|caidas&inicio=AAAA-MM-DD
+- Panel Consolidado de 6 meses: se habilita al haber 6 periodos cerrados (cierre + 2 días de espera). Antes muestra el avance y la fecha estimada.
+  Baja Excel consolidado, CSV de consumo diario y CSV de caídas. API: GET /starlink/api/consolidado?formato=xlsx|diario|caidas
+- Los CSV usan comas, UTF-8 con BOM (Excel muestra bien las tildes), fechas AAAA-MM-DD y punto decimal.
+- Tipografías: Roboto viene incluida. DIN se copia en la carpeta fuentes (ver fuentes/LEEME.txt).
+
 AYUDA DENTRO DEL PORTAL
 Botón Ayuda (arriba a la derecha): manual de uso y preguntas frecuentes con buscador. El texto está en ayuda.html y se puede editar
 con cualquier editor de texto: cada pregunta es un bloque <details>. Si se agrega una función nueva al portal, hay que sumarle su explicación ahí.

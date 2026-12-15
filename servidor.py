@@ -16,8 +16,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+import calendar
 import caidas
+import csv
 import informe
+import io
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -84,6 +87,7 @@ DB_RUTA = CARPETA / ("datos_demo.db" if DEMO else "datos.db")
 DB_LOCK = threading.Lock()
 INFORMES_DIR = CARPETA / ("informes_demo" if DEMO else "informes")  # informes Excel archivados (periodos cerrados)
 DIAS_CAIDAS = 200  # cuánto historial de minutos se conserva para las caídas
+CONSOLIDADO_PERIODOS = max(1, int(os.environ.get("CONSOLIDADO_PERIODOS", "6")))  # el consolidado se habilita con 6 periodos cerrados (unos 6 meses)
 MAX_PERIODOS = 6  # cuántos periodos se muestran y se conservan archivados
 
 
@@ -541,6 +545,82 @@ def archivar_informes():
             viejo.unlink()
 
 
+# ---------------------------------------------------------------- CSV y consolidado de 6 meses
+TIPOS_CSV = {"diario": "consumo diario", "caidas": "caidas"}
+
+
+def csv_bytes(cabecera, filas):
+    """CSV universal: comas, comillas solo si hacen falta, saltos CRLF y UTF-8 con BOM (Excel muestra bien las tildes)."""
+    buf = io.StringIO(newline="")
+    w = csv.writer(buf, lineterminator="\r\n")
+    w.writerow(cabecera)
+    w.writerows(filas)
+    return ("\ufeff" + buf.getvalue()).encode("utf-8")
+
+
+def _gb(x):
+    return f"{x:.2f}"
+
+
+def filas_csv_diario(filas):
+    return [[f[0].isoformat(), _gb(f[1]), _gb(f[2]), _gb(f[3]), _gb(f[1] + f[2] + f[3])] for f in filas]
+
+
+CAB_DIARIO = ["fecha", "prioritario_gb", "estandar_gb", "no_facturable_gb", "total_gb"]
+CAB_CAIDAS = ["inicio", "fin", "duracion_min", "tipo"]
+
+
+def filas_csv_caidas(eventos):
+    return [[e["inicio"].strftime("%Y-%m-%d %H:%M"), e["fin"].strftime("%Y-%m-%d %H:%M"), e["minutos"], e["tipo"]]
+            for e in sorted(eventos, key=lambda e: e["inicio"])]
+
+
+def _sumar_meses(d, k):
+    m = d.month - 1 + k
+    anio, mes = d.year + m // 12, m % 12 + 1
+    return date(anio, mes, min(d.day, calendar.monthrange(anio, mes)[1]))
+
+
+def periodos_cerrados():
+    """Todos los periodos ya cerrados (con la espera de 2 días), del más reciente al más antiguo: [(inicio, fin)]."""
+    with DB_LOCK, conectar() as con:
+        filas = con.execute("SELECT inicio, MAX(fin) fin FROM ciclos GROUP BY inicio ORDER BY inicio DESC").fetchall()
+    return [(f["inicio"], f["fin"] or f["inicio"]) for f in filas if _periodo_cerrado(f["fin"] or f["inicio"])]
+
+
+def estado_consolidado():
+    cerrados = periodos_cerrados()
+    n = CONSOLIDADO_PERIODOS
+    hechos = min(len(cerrados), n)
+    disponible = len(cerrados) >= n
+    fecha = None
+    if disponible:
+        usados = cerrados[:n]
+        desde, hasta = usados[-1][0], usados[0][1]
+    else:
+        desde = hasta = None
+        faltan = n - len(cerrados)
+        with DB_LOCK, conectar() as con:  # periodo que está corriendo ahora: de ahí se cuenta hacia adelante
+            ab = con.execute("SELECT MAX(fin) f FROM ciclos WHERE fin >= ?", (hoy().isoformat(),)).fetchone()["f"]
+        base = a_fecha(ab) if ab else (a_fecha(cerrados[0][1]) if cerrados else None)
+        if base:
+            cierre = _sumar_meses(base, faltan - 1 if ab else faltan)
+            fecha = (cierre + timedelta(days=2)).isoformat()  # 2 días de espera para que Starlink complete los últimos datos
+    return {"necesarios": n, "cerrados": hechos, "disponible": disponible, "fecha_estimada": fecha, "desde": desde, "hasta": hasta}
+
+
+def datos_consolidado():
+    """Datos de los últimos N periodos cerrados (de más antiguo a más reciente) o None si aún no hay N."""
+    cerrados = periodos_cerrados()
+    if len(cerrados) < CONSOLIDADO_PERIODOS:
+        return None
+    periodos = []
+    for inicio, _ in reversed(cerrados[:CONSOLIDADO_PERIODOS]):
+        d = datos_informe(inicio)
+        periodos.append({"inicio": d["inicio"], "fin": d["fin"], "filas": d["filas"], "caidas": d["caidas"]})
+    return periodos
+
+
 def datos_informe(inicio_txt):
     """Reúne lo necesario para el informe del periodo que empieza en `inicio_txt`. None si no existe."""
     with DB_LOCK, conectar() as con:
@@ -691,6 +771,57 @@ class Manejador(BaseHTTPRequestHandler):
                 "eventos": [{"inicio": e["inicio"].strftime("%Y-%m-%d %H:%M"), "fin": e["fin"].strftime("%Y-%m-%d %H:%M"),
                              "minutos": e["minutos"], "tipo": e["tipo"], "en_curso": e["en_curso"]} for e in eventos[:30]],
             })
+        elif ruta == "/api/csv":
+            tipo, inicio_txt = params.get("tipo", [""])[0], params.get("inicio", [""])[0]
+            lista = {c["inicio"]: c for c in ciclos()}
+            if tipo not in TIPOS_CSV or inicio_txt not in lista:
+                self.responder(404, {"error": "No hay datos de ese periodo."})
+                return
+            c = lista[inicio_txt]
+            if tipo == "diario":
+                contenido = csv_bytes(CAB_DIARIO, filas_csv_diario(datos_informe(inicio_txt)["filas"]))
+            else:
+                r = caidas_periodo(c["inicio"], c["fin"])
+                if r is None:
+                    self.responder(404, {"error": "Ese periodo no tiene caídas medidas: el portal aún no recibía datos de la antena."})
+                    return
+                contenido = csv_bytes(CAB_CAIDAS, filas_csv_caidas(r["eventos"]))
+            nombre = f"Starlink {SITIO} {TIPOS_CSV[tipo]} {c['inicio']} a {c['fin']}.csv"
+            self.responder(200, contenido, "text/csv; charset=utf-8", {
+                "Content-Disposition": f"attachment; filename=\"datos.csv\"; filename*=UTF-8''{urllib.parse.quote(nombre)}"})
+        elif ruta == "/api/consolidado":
+            formato = params.get("formato", [""])[0]
+            if not formato:
+                self.responder(200, estado_consolidado())
+                return
+            periodos = datos_consolidado()
+            if periodos is None:
+                self.responder(403, {"error": "El consolidado se habilita cuando se cumplan los periodos necesarios."})
+                return
+            rango = f"{periodos[0]['inicio']:%Y-%m-%d} a {periodos[-1]['fin']:%Y-%m-%d}"
+            try:
+                if formato == "xlsx":
+                    contenido = informe.generar_consolidado_bytes(sitio=SITIO, limite_gb=LIMITE_GB, periodos=periodos, hoy=hoy())
+                    nombre, tipo = f"Consolidado consumo Starlink {SITIO} {rango}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                elif formato == "diario":
+                    filas = [[k] + f for k, p in enumerate(periodos, 1) for f in filas_csv_diario(p["filas"])]
+                    contenido = csv_bytes(["periodo"] + CAB_DIARIO, filas)
+                    nombre, tipo = f"Starlink {SITIO} consumo diario {rango}.csv", "text/csv; charset=utf-8"
+                elif formato == "caidas":
+                    filas = [[k] + f for k, p in enumerate(periodos, 1) for f in filas_csv_caidas((p["caidas"] or {"eventos": []})["eventos"])]
+                    if not any(p["caidas"] for p in periodos):
+                        self.responder(404, {"error": "Ninguno de esos periodos tiene caídas medidas."})
+                        return
+                    contenido = csv_bytes(["periodo"] + CAB_CAIDAS, filas)
+                    nombre, tipo = f"Starlink {SITIO} caidas {rango}.csv", "text/csv; charset=utf-8"
+                else:
+                    self.responder(404, {"error": "Formato no válido."})
+                    return
+            except Exception as e:
+                self.responder(500, {"error": f"No se pudo generar el archivo: {e}"})
+                return
+            self.responder(200, contenido, tipo, {
+                "Content-Disposition": f"attachment; filename=\"archivo\"; filename*=UTF-8''{urllib.parse.quote(nombre)}"})
         elif ruta == "/api/informe":
             inicio_txt = params.get("inicio", [None])[0]
             if inicio_txt is None:  # sin parámetro: el periodo más reciente

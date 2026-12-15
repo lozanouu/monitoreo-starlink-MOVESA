@@ -6,13 +6,13 @@ El portal usa estas tipografías en este orden de respaldo:
   Roboto        para los detalles y los textos largos
   Arial, Verdana, Geneva   si no está ninguna de las anteriores
 
-DIN es una fuente comercial y no se incluye en el proyecto.
-Si DIN está instalada en la PC se usa sola.
-Si no está instalada puedes copiar aquí tus propios archivos con estos nombres exactos:
+ROBOTO ya viene incluida: Roboto-Regular.ttf y Roboto-Bold.ttf (licencia abierta SIL OFL, en Roboto-OFL.txt).
+No hace falta instalarla ni tener internet.
+
+DIN es una fuente comercial y NO se incluye en el proyecto.
+Si DIN está instalada en la PC o en el equipo que abre el portal, se usa sola.
+Si no, copia aquí tus propios archivos con estos nombres exactos (necesitas la licencia de uso):
   DIN-Bold.woff2      (o .ttf / .otf)
   DIN-Regular.woff2   (o .ttf / .otf)
-  Roboto-Regular.woff2  (o .ttf)
-
-Roboto es gratuita en fonts.google.com.
-Otra forma de usar Roboto sin copiar archivos es agregar FUENTES_WEB=1 en configuracion.txt.
-Así el navegador la pide a Google Fonts y necesita internet.
+Sin ellos se ve Arial en su lugar.
+Los archivos de DIN no se suben a GitHub porque tienen licencia: están en el .gitignore.
