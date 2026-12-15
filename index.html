@@ -102,6 +102,11 @@
   .tarjeta .d2 { font-family:var(--f-roboto); font-size:12px; color:var(--suave); margin-top:6px; }
   .acciones-panel { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
   .acciones-panel h2 { margin:0; }
+  .tabla-ancha { overflow-x:auto; }
+  #tabla-ciclos td:first-child { white-space:nowrap; }
+  td small { display:block; font-family:var(--f-roboto); font-size:11px; color:var(--suave); }
+  .sube { color:var(--alerta); } .baja { color:#16a34a; }
+  button.mini.descarga { white-space:nowrap; }
   dialog select { width:100%; padding:8px 10px; font-size:15px; font-family:inherit; color:var(--texto); background:var(--fondo);
                   border:1px solid var(--borde); border-radius:6px; }
   dialog select:focus-visible { outline:2px solid var(--prior); outline-offset:2px; }
@@ -179,11 +184,11 @@
 
   <div class="panel">
     <div class="acciones-panel">
-      <h2>Ciclos de facturación</h2>
-      <button type="button" id="btn-informe" onclick="abrirInforme()">Descargar informe</button>
+      <h2>Histórico de periodos (28 a 28)</h2>
+      <span class="sub">Últimos 6 periodos con datos. Los informes de periodos cerrados quedan guardados en el portal.</span>
     </div>
-    <table><thead><tr><th>Ciclo</th><th>Prioritario (GB)</th><th>Estándar (GB)</th><th>No facturable (GB)</th></tr></thead>
-    <tbody id="tabla-ciclos"></tbody></table>
+    <div class="tabla-ancha"><table><thead><tr><th>Periodo</th><th>Prioritario (GB)</th><th>% del límite</th><th>Prom. diario (GB)</th><th>Prom. semanal (GB)</th><th>Estándar (GB)</th><th>vs anterior</th><th>Informe</th></tr></thead>
+    <tbody id="tabla-ciclos"></tbody></table></div>
   </div>
 </main>
 
@@ -212,20 +217,6 @@
   </form>
 </dialog>
 
-<dialog id="dlg-inf" aria-labelledby="i-titulo">
-  <form onsubmit="descargarInforme(event)">
-    <h3 id="i-titulo">Informe de consumo en Excel</h3>
-    <p>Genera el informe para gerencia del periodo de suscripción que elijas (del 28 al 27). Incluye resumen, consumo diario, promedio semanal y comparativo con periodos anteriores.</p>
-    <label for="i-ciclo">Periodo</label>
-    <select id="i-ciclo" required></select>
-    <div class="f-error" id="i-error" role="alert"></div>
-    <div class="f-acciones">
-      <button type="button" class="sec" onclick="$('dlg-inf').close()">Cancelar</button>
-      <button type="submit" id="i-ok">Descargar</button>
-    </div>
-  </form>
-</dialog>
-
 <script>
 const $ = id => document.getElementById(id);
 const gb = n => (n >= 100 ? n.toFixed(0) : n.toFixed(1)) + ' GB';
@@ -246,7 +237,6 @@ const TEXTOS = {
   demo:           ['Modo demo', 'Estos datos son inventados. Falta configurar las credenciales de Starlink en el archivo configuracion.txt.'],
   esperando:      ['Esperando la primera consulta', 'En unos segundos aparecerán los datos.']
 };
-let listaCiclos = [];
 let frecuenciaActual = 30;
 function duracion(m) {
   if (m < 60) return m + ' min';
@@ -276,27 +266,18 @@ async function guardarFrecuencia(ev) {
 document.querySelectorAll('#f-chips .chip').forEach(c => c.addEventListener('click', () => { $('f-min').value = c.dataset.m; marcarChips(); }));
 $('f-min').addEventListener('input', marcarChips);
 
-function abrirInforme() {
-  $('i-error').textContent = '';
-  if (!listaCiclos.length) { alert('Todavía no hay datos para armar un informe.'); return; }
-  $('i-ciclo').innerHTML = listaCiclos.map(c =>
-    `<option value="${c.inicio}">${c.inicio} al ${c.fin}${c.en_curso ? ' (en curso)' : ''}</option>`).join('');
-  $('dlg-inf').showModal(); $('i-ciclo').focus();
-}
-async function descargarInforme(ev) {
-  ev.preventDefault();
-  const b = $('i-ok'); b.disabled = true; b.textContent = 'Generando…'; $('i-error').textContent = '';
+async function descargarInforme(inicio, boton) {
+  const txt = boton.textContent; boton.disabled = true; boton.textContent = 'Generando…';
   try {
-    const r = await fetch('api/informe?inicio=' + encodeURIComponent($('i-ciclo').value));
+    const r = await fetch('api/informe?inicio=' + encodeURIComponent(inicio));
     if (!r.ok) { let m = 'No se pudo generar el informe.'; try { m = (await r.json()).error || m; } catch (e) {} throw new Error(m); }
     const blob = await r.blob();
     const m = /filename\*=UTF-8''([^;]+)/.exec(r.headers.get('Content-Disposition') || '');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = m ? decodeURIComponent(m[1]) : 'informe-starlink.xlsx';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    $('dlg-inf').close();
-  } catch (e) { $('i-error').textContent = e.message; }
-  b.disabled = false; b.textContent = 'Descargar';
+  } catch (e) { alert(e.message); }
+  boton.disabled = false; boton.textContent = txt;
 }
 
 function pintarEstado(est) {
@@ -340,11 +321,24 @@ async function cargar() {
     $('c-proy-d').textContent = res.limite_gb ? (res.proyeccion_gb > res.limite_gb ? 'Superaría el límite' : 'Dentro del límite') : 'Prioritario estimado';
   }
   datosDiarios = dia;
-  listaCiclos = cic;
   dibujar();
-  $('tabla-ciclos').innerHTML = cic.map(c =>
-    `<tr><td>${c.inicio} al ${c.fin}</td><td>${c.prioridad_gb.toFixed(1)}</td><td>${c.estandar_gb.toFixed(1)}</td><td>${c.nofact_gb.toFixed(1)}</td></tr>`).join('');
+  $('tabla-ciclos').innerHTML = cic.map((c, i) => {
+    const ant = cic[i + 1];  // los periodos vienen del más reciente al más antiguo
+    let vs = '–';
+    if (ant && ant.promedio_diario_gb > 0) {
+      const v = (c.promedio_diario_gb / ant.promedio_diario_gb - 1) * 100;
+      vs = `<span class="${v > 0 ? 'sube' : 'baja'}">${v > 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
+    }
+    const estado = c.en_curso ? `En curso (día ${c.dias_transcurridos} de ${c.dias})` : (c.archivado ? 'Cerrado y guardado' : 'Cerrado');
+    const btn = `<button type="button" class="sec mini descarga" data-inicio="${c.inicio}">${c.archivado ? 'Descargar' : 'Generar y descargar'}</button>`;
+    return `<tr><td>${c.inicio} al ${c.fin}<small>${estado}</small></td><td>${c.prioridad_gb.toFixed(1)}</td><td>${c.porcentaje}%</td>` +
+           `<td>${c.promedio_diario_gb.toFixed(1)}</td><td>${c.promedio_semanal_gb.toFixed(1)}</td><td>${c.estandar_gb.toFixed(1)}</td><td>${vs}</td><td>${btn}</td></tr>`;
+  }).join('');
 }
+
+$('tabla-ciclos').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-inicio]'); if (b) descargarInforme(b.dataset.inicio, b);
+});
 
 async function actualizarAhora() {
   const b = $('btn'); b.disabled = true; b.textContent = 'Consultando…';

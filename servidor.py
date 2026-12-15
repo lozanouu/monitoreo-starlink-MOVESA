@@ -80,6 +80,8 @@ FRECUENCIA = MINUTOS  # minutos entre consultas; se puede cambiar desde el panel
 
 DB_RUTA = CARPETA / ("datos_demo.db" if DEMO else "datos.db")
 DB_LOCK = threading.Lock()
+INFORMES_DIR = CARPETA / ("informes_demo" if DEMO else "informes")  # informes Excel archivados (periodos cerrados)
+MAX_PERIODOS = 6  # cuántos periodos se muestran y se conservan archivados
 
 
 # ---------------------------------------------------------------- base de datos
@@ -277,6 +279,10 @@ def actualizar():
         guardar_resultados(resultados)
         set_estado("ultima_actualizacion", datetime.now(timezone.utc).isoformat(timespec="seconds"))
         set_estado("ultimo_error", "")
+        try:
+            archivar_informes()
+        except Exception as e:  # archivar es secundario: nunca debe marcar la consulta como fallida
+            print(f"[informes] No se pudo archivar: {e}")
         return True, "Datos actualizados."
     except ErrorAPI as e:
         set_estado("ultimo_error", str(e))
@@ -373,16 +379,56 @@ def diario(dias):
     return salida
 
 
+def _periodo_cerrado(fin_txt):
+    """Un periodo se archiva 2 días después de cerrar, para dar tiempo a que Starlink complete los últimos datos."""
+    return hoy() >= a_fecha(fin_txt) + timedelta(days=2)
+
+
+def _ruta_informe(inicio_txt):
+    return INFORMES_DIR / f"informe_{inicio_txt}.xlsx"
+
+
 def ciclos():
     with DB_LOCK, conectar() as con:
         filas = con.execute(
             "SELECT inicio, MAX(fin) fin, SUM(prioridad_gb) p, SUM(estandar_gb) s, SUM(nofact_gb) n "
-            "FROM ciclos GROUP BY inicio ORDER BY inicio DESC"
+            "FROM ciclos GROUP BY inicio ORDER BY inicio DESC LIMIT ?", (MAX_PERIODOS,)
         ).fetchall()
-    return [{"inicio": f["inicio"], "fin": f["fin"], "prioridad_gb": round(f["p"], 2),
-             "estandar_gb": round(f["s"], 2), "nofact_gb": round(f["n"], 2), "limite_gb": round(LIMITE_GB, 2),
-             "en_curso": (f["fin"] or f["inicio"]) >= hoy().isoformat()}
-            for f in filas]
+    salida = []
+    for f in filas:
+        fin = f["fin"] or f["inicio"]
+        dias = max(1, (a_fecha(fin) - a_fecha(f["inicio"])).days + 1)
+        trans = min(dias, max(1, (hoy() - a_fecha(f["inicio"])).days + 1))
+        prom = f["p"] / trans
+        salida.append({
+            "inicio": f["inicio"], "fin": fin, "dias": dias, "dias_transcurridos": trans,
+            "prioridad_gb": round(f["p"], 2), "estandar_gb": round(f["s"], 2), "nofact_gb": round(f["n"], 2),
+            "limite_gb": round(LIMITE_GB, 2), "porcentaje": round(f["p"] / LIMITE_GB * 100, 1),
+            "promedio_diario_gb": round(prom, 2), "promedio_semanal_gb": round(prom * 7, 2),
+            "en_curso": fin >= hoy().isoformat(),
+            "archivado": _ruta_informe(f["inicio"]).is_file(),
+        })
+    return salida
+
+
+def archivar_informes():
+    """Guarda el informe de cada periodo ya cerrado (solo los que tienen datos) y borra los que salen de los últimos 6."""
+    INFORMES_DIR.mkdir(exist_ok=True)
+    vigentes = set()
+    for c in ciclos():
+        vigentes.add(_ruta_informe(c["inicio"]).name)
+        if not _periodo_cerrado(c["fin"]) or c["archivado"]:
+            continue
+        datos = datos_informe(c["inicio"])
+        if datos is None or not any(f[1] or f[2] or f[3] for f in datos["filas"]):
+            continue  # sin consumo registrado no se crea un documento vacío
+        ruta = _ruta_informe(c["inicio"])
+        tmp = ruta.with_suffix(".tmp")
+        tmp.write_bytes(informe.generar_bytes(**datos))
+        tmp.replace(ruta)  # se escribe completo o no se escribe: nunca queda un archivo a medias
+    for viejo in INFORMES_DIR.glob("informe_*.xlsx"):
+        if viejo.name not in vigentes:
+            viejo.unlink()
 
 
 def datos_informe(inicio_txt):
@@ -518,16 +564,20 @@ class Manejador(BaseHTTPRequestHandler):
             if inicio_txt is None:  # sin parámetro: el periodo más reciente
                 lista = ciclos()
                 inicio_txt = lista[0]["inicio"] if lista else None
-            datos = datos_informe(inicio_txt) if inicio_txt and len(inicio_txt) == 10 else None
-            if datos is None:
+            lista = {c["inicio"]: c for c in ciclos()}
+            if inicio_txt not in lista:  # solo los periodos visibles (máx. 6); también evita rutas raras
                 self.responder(404, {"error": "No hay datos de ese periodo todavía."})
                 return
+            c = lista[inicio_txt]
             try:
-                contenido = informe.generar_bytes(**datos)
+                if c["archivado"]:
+                    contenido = _ruta_informe(inicio_txt).read_bytes()  # el mismo archivo guardado al cerrar el periodo
+                else:
+                    contenido = informe.generar_bytes(**datos_informe(inicio_txt))  # en curso: se arma al momento
             except Exception as e:
                 self.responder(500, {"error": f"No se pudo generar el informe: {e}"})
                 return
-            nombre = informe.nombre_archivo(SITIO, datos["inicio"], datos["fin"])
+            nombre = informe.nombre_archivo(SITIO, a_fecha(c["inicio"]), a_fecha(c["fin"]))
             self.responder(200, contenido, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", {
                 "Content-Disposition": f"attachment; filename=\"informe.xlsx\"; filename*=UTF-8''{urllib.parse.quote(nombre)}"})
         else:

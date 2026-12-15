@@ -34,9 +34,13 @@ Consumo promedio semanal = promedio diario del periodo x 7.
 Presupuesto semanal = límite del plan dividido entre las semanas del periodo (500 GB en 30 días son 116.7 GB por semana).
 La tarjeta cambia a amarillo sobre 85% del presupuesto y a rojo sobre 100%.
 
-INFORME EXCEL PARA GERENCIA
-En el panel, sección Ciclos de facturación, botón Descargar informe. Se elige el periodo (28 a 28) y se baja un archivo .xlsx con
-resumen, consumo diario, comparativo con periodos anteriores y notas. Las fórmulas quedan vivas y el autor del archivo es el nombre de la PC.
+INFORMES EXCEL PARA GERENCIA
+Abajo del panel está el Histórico de periodos (28 a 28) con los últimos 6 periodos que tengan datos. Cada fila trae su botón de informe.
+- Periodo cerrado: 2 días después de cerrar se guarda su informe en la carpeta informes (dentro del portal) y queda fijo para compararlo después.
+- Periodo en curso: el informe se arma en el momento y no se guarda.
+- No se guardan informes de periodos sin datos. Si pasan de 6 periodos, el informe más antiguo se borra solo.
+- La columna vs anterior compara el promedio diario contra el periodo anterior para comparar mes a mes.
+El archivo .xlsx trae resumen, consumo diario, comparativo y notas. Las fórmulas quedan vivas y el autor es el nombre de la PC.
 No necesita instalar nada: la librería XlsxWriter viene en la carpeta xlsxwriter (licencia BSD incluida).
 
 MONITOR DE ESTADO
@@ -53,5 +57,5 @@ Más detalles en la carpeta fuentes (archivo LEEME.txt).
 
 NOTAS
 - Por defecto solo se puede abrir desde esta misma PC.
-- Los datos reales se guardan en datos.db y los de demo en datos_demo.db.
+- Los datos reales se guardan en datos.db y los de demo en datos_demo.db. Los informes guardados están en la carpeta informes.
 - Si se pierde el Client Secret se crea otra cuenta de servicio en Starlink.
