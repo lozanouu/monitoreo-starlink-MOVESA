@@ -5,6 +5,9 @@
 STARLINK_CLIENT_ID=pega-aqui-el-client-id
 STARLINK_CLIENT_SECRET=pega-aqui-el-client-secret
 
+# Plan de datos prioritarios en GB por periodo de suscripción (28 a 28). Es la base del promedio semanal y del informe.
+LIMITE_GB=500
+
 # Opcionales (quita el # al inicio de la línea para usarlos)
 NOMBRE_SITIO=Trojes
 # Subruta del portal (queda en http://servidor:8080/starlink/). Déjalo vacío (PREFIJO=) para usar la raíz.

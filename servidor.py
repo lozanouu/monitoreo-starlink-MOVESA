@@ -16,6 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+import informe
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -51,6 +52,12 @@ def _valor(nombre):
 CLIENT_ID = _valor("STARLINK_CLIENT_ID")
 CLIENT_SECRET = _valor("STARLINK_CLIENT_SECRET")
 SITIO = os.environ.get("NOMBRE_SITIO", "Trojes")
+try:
+    LIMITE_GB = float(os.environ.get("LIMITE_GB", "500"))  # plan de datos prioritarios (GB por periodo)
+    if LIMITE_GB <= 0:
+        raise ValueError
+except ValueError:
+    LIMITE_GB = 500.0
 
 
 def _normalizar_prefijo(texto):
@@ -173,6 +180,19 @@ def consultar_api():
     return resultados
 
 
+def fecha_fin_ciclo(texto, inicio):
+    """Fecha de fin del ciclo. Si Starlink manda la medianoche exacta se toma como límite exclusivo (día anterior)."""
+    texto = texto or ""
+    try:
+        dt = datetime.fromisoformat(texto.replace("Z", "+00:00"))
+    except ValueError:
+        return texto[:10]
+    d = dt.date()
+    if dt.hour == dt.minute == dt.second == 0 and d > datetime.strptime(inicio, "%Y-%m-%d").date():
+        d -= timedelta(days=1)
+    return d.isoformat()
+
+
 def guardar_resultados(resultados):
     with DB_LOCK, conectar() as con:
         for r in resultados:
@@ -186,7 +206,7 @@ def guardar_resultados(resultados):
                     continue
                 con.execute(
                     "INSERT OR REPLACE INTO ciclos VALUES(?,?,?,?,?,?,?,?)",
-                    (linea, inicio, (c.get("endDate") or "")[:10], c.get("totalPriorityGB") or 0,
+                    (linea, inicio, fecha_fin_ciclo(c.get("endDate"), inicio), c.get("totalPriorityGB") or 0,
                      c.get("totalStandardGB") or 0, c.get("totalNonBillableGB") or 0, limite, nombre),
                 )
                 for d in c.get("dailyDataUsage") or []:
@@ -200,24 +220,31 @@ def guardar_resultados(resultados):
 
 
 # ---------------------------------------------------------------- datos de ejemplo
+def _dia28(d, meses_atras=0):
+    """El día 28 del mes de `d` (o de varios meses antes)."""
+    m = d.year * 12 + d.month - 1 - meses_atras
+    return date(m // 12, m % 12 + 1, 28)
+
+
 def generar_demo():
-    """Datos inventados para probar el panel sin credenciales."""
+    """Datos inventados (ciclos del 28 al 28, plan de 500 GB) para probar el panel sin credenciales."""
     rnd = random.Random(42)
-    hoy = datetime.now(timezone.utc).date()
-    inicio_actual = hoy - timedelta(days=11)
+    hoy_ = hoy()
+    actual = _dia28(hoy_) if hoy_.day >= 28 else _dia28(hoy_, 1)
     ciclos = []
-    for inicio in (inicio_actual - timedelta(days=60), inicio_actual - timedelta(days=30), inicio_actual):
-        fin = inicio + timedelta(days=29)
+    for atras in (2, 1, 0):
+        inicio = _dia28(actual, atras)
+        fin = _dia28(actual, atras - 1) - timedelta(days=1)
         diario = []
         d = inicio
-        while d <= min(fin, hoy):
+        while d <= min(fin, hoy_):
             laboral = d.weekday() < 6
             diario.append({
                 "date": d.isoformat() + "T00:00:00Z",
-                "priorityGB": round(rnd.uniform(18, 40) if laboral else rnd.uniform(3, 9), 2),
+                "priorityGB": round(rnd.uniform(11, 23) if laboral else rnd.uniform(2, 6), 2),
                 "optInPriorityGB": 0,
-                "standardGB": round(rnd.uniform(1, 6), 2),
-                "nonBillableGB": round(rnd.uniform(0.1, 0.6), 2),
+                "standardGB": round(rnd.uniform(0.5, 3), 2),
+                "nonBillableGB": round(rnd.uniform(0.1, 0.5), 2),
             })
             d += timedelta(days=1)
         ciclos.append({
@@ -231,7 +258,7 @@ def generar_demo():
     return [{
         "serviceLineNumber": "SL-DEMO-0001",
         "billingCycles": ciclos,
-        "servicePlan": {"usageLimitGB": 1000, "overageName": "Plan de ejemplo (DEMO)", "productId": "demo"},
+        "servicePlan": {"usageLimitGB": LIMITE_GB, "overageName": "Plan de ejemplo (DEMO)", "productId": "demo"},
     }]
 
 
@@ -273,6 +300,11 @@ def bucle_colector():
 
 
 # ---------------------------------------------------------------- consultas para la API propia
+def hoy():
+    """Fecha de hoy en la hora local de la PC."""
+    return datetime.now().date()
+
+
 def a_fecha(texto):
     return datetime.strptime(texto, "%Y-%m-%d").date()
 
@@ -285,22 +317,34 @@ def resumen():
         inicio = fila["i"]
         c = con.execute(
             "SELECT MAX(fin) AS fin, SUM(prioridad_gb) AS p, SUM(estandar_gb) AS s, SUM(nofact_gb) AS n, "
-            "SUM(limite_gb) AS lim, MAX(plan) AS plan FROM ciclos WHERE inicio=?", (inicio,)
+            "MAX(plan) AS plan FROM ciclos WHERE inicio=?", (inicio,)
         ).fetchone()
-    fin = c["fin"] or inicio
-    hoy = datetime.now(timezone.utc).date()
+        fin = c["fin"] or inicio
+        hoy_ = hoy()
+        desde7 = max(a_fecha(inicio), hoy_ - timedelta(days=6))
+        u7 = con.execute(
+            "SELECT COALESCE(SUM(prioridad_gb), 0) AS t FROM uso_diario WHERE fecha BETWEEN ? AND ?",
+            (desde7.isoformat(), hoy_.isoformat()),
+        ).fetchone()["t"]
     dias_totales = max(1, (a_fecha(fin) - a_fecha(inicio)).days + 1)
-    transcurridos = min(dias_totales, max(1, (hoy - a_fecha(inicio)).days + 1))
+    transcurridos = min(dias_totales, max(1, (hoy_ - a_fecha(inicio)).days + 1))
     prior = c["p"] or 0
     promedio = prior / transcurridos
+    # Análisis contra el plan: presupuesto semanal = límite / semanas del periodo
+    presupuesto_sem = LIMITE_GB / (dias_totales / 7)
+    promedio_sem = promedio * 7
     return {
         "sin_datos": False,
         "ciclo_inicio": inicio, "ciclo_fin": fin,
         "dias_totales": dias_totales, "dias_transcurridos": transcurridos,
         "prioridad_gb": round(prior, 2), "estandar_gb": round(c["s"] or 0, 2),
-        "nofact_gb": round(c["n"] or 0, 2), "limite_gb": round(c["lim"] or 0, 2),
-        "porcentaje": round(prior / c["lim"] * 100, 1) if c["lim"] else None,
+        "nofact_gb": round(c["n"] or 0, 2), "limite_gb": round(LIMITE_GB, 2),
+        "porcentaje": round(prior / LIMITE_GB * 100, 1),
         "promedio_diario_gb": round(promedio, 2),
+        "promedio_semanal_gb": round(promedio_sem, 2),
+        "presupuesto_semanal_gb": round(presupuesto_sem, 2),
+        "porcentaje_semanal": round(promedio_sem / presupuesto_sem * 100, 1),
+        "ultimos_7_dias_gb": round(u7, 2),
         "proyeccion_gb": round(promedio * dias_totales, 2),
         "plan": c["plan"] or "",
     }
@@ -315,7 +359,7 @@ def diario(dias):
     if not filas:
         return []
     por_fecha = {f["fecha"]: f for f in filas}
-    d, ultimo = a_fecha(min(por_fecha)), max(a_fecha(max(por_fecha)), datetime.now(timezone.utc).date())
+    d, ultimo = a_fecha(min(por_fecha)), max(a_fecha(max(por_fecha)), hoy())
     salida = []
     while d <= ultimo:  # rellena con 0 los días sin consumo
         f = por_fecha.get(d.isoformat())
@@ -332,12 +376,39 @@ def diario(dias):
 def ciclos():
     with DB_LOCK, conectar() as con:
         filas = con.execute(
-            "SELECT inicio, MAX(fin) fin, SUM(prioridad_gb) p, SUM(estandar_gb) s, SUM(nofact_gb) n, SUM(limite_gb) lim "
+            "SELECT inicio, MAX(fin) fin, SUM(prioridad_gb) p, SUM(estandar_gb) s, SUM(nofact_gb) n "
             "FROM ciclos GROUP BY inicio ORDER BY inicio DESC"
         ).fetchall()
     return [{"inicio": f["inicio"], "fin": f["fin"], "prioridad_gb": round(f["p"], 2),
-             "estandar_gb": round(f["s"], 2), "nofact_gb": round(f["n"], 2), "limite_gb": round(f["lim"], 2)}
+             "estandar_gb": round(f["s"], 2), "nofact_gb": round(f["n"], 2), "limite_gb": round(LIMITE_GB, 2),
+             "en_curso": (f["fin"] or f["inicio"]) >= hoy().isoformat()}
             for f in filas]
+
+
+def datos_informe(inicio_txt):
+    """Reúne lo necesario para el informe del periodo que empieza en `inicio_txt`. None si no existe."""
+    with DB_LOCK, conectar() as con:
+        c = con.execute("SELECT MAX(fin) AS fin FROM ciclos WHERE inicio=?", (inicio_txt,)).fetchone()
+        if not c or c["fin"] is None:
+            return None
+        fin_txt = c["fin"] or inicio_txt
+        uso = {f["fecha"]: (f["p"], f["s"], f["n"]) for f in con.execute(
+            "SELECT fecha, SUM(prioridad_gb) p, SUM(estandar_gb) s, SUM(nofact_gb) n FROM uso_diario "
+            "WHERE fecha BETWEEN ? AND ? GROUP BY fecha", (inicio_txt, fin_txt))}
+        previos = con.execute(
+            "SELECT inicio, MAX(fin) fin, SUM(prioridad_gb) p, SUM(estandar_gb) s, SUM(nofact_gb) n FROM ciclos "
+            "WHERE inicio < ? GROUP BY inicio ORDER BY inicio DESC LIMIT 2", (inicio_txt,)).fetchall()
+    inicio, fin, hoy_ = a_fecha(inicio_txt), a_fecha(fin_txt), hoy()
+    ultimo = max(inicio, min(fin, hoy_))
+    filas, d = [], inicio
+    while d <= ultimo:  # los días sin consumo no vienen de Starlink: se rellenan con 0
+        p, e, n = uso.get(d.isoformat(), (0, 0, 0))
+        filas.append((d, p or 0, e or 0, n or 0))
+        d += timedelta(days=1)
+    return {
+        "sitio": SITIO, "inicio": inicio, "fin": fin, "hoy": hoy_, "filas": filas, "limite_gb": LIMITE_GB,
+        "previos": [(a_fecha(x["inicio"]), a_fecha(x["fin"] or x["inicio"]), x["p"] or 0, x["s"] or 0, x["n"] or 0) for x in previos],
+    }
 
 
 def _minutos_desde(texto):
@@ -382,12 +453,14 @@ class Manejador(BaseHTTPRequestHandler):
     def log_message(self, formato, *args):  # silencia el log por cada petición
         pass
 
-    def responder(self, codigo, cuerpo, tipo="application/json; charset=utf-8"):
+    def responder(self, codigo, cuerpo, tipo="application/json; charset=utf-8", extra=None):
         datos = cuerpo if isinstance(cuerpo, bytes) else json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")
         self.send_response(codigo)
         self.send_header("Content-Type", tipo)
         self.send_header("Content-Length", str(len(datos)))
         self.send_header("Cache-Control", "no-store")
+        for clave, valor in (extra or {}).items():
+            self.send_header(clave, valor)
         self.end_headers()
         self.wfile.write(datos)
 
@@ -440,6 +513,23 @@ class Manejador(BaseHTTPRequestHandler):
             self.responder(200, ciclos())
         elif ruta == "/api/estado":
             self.responder(200, estado())
+        elif ruta == "/api/informe":
+            inicio_txt = params.get("inicio", [None])[0]
+            if inicio_txt is None:  # sin parámetro: el periodo más reciente
+                lista = ciclos()
+                inicio_txt = lista[0]["inicio"] if lista else None
+            datos = datos_informe(inicio_txt) if inicio_txt and len(inicio_txt) == 10 else None
+            if datos is None:
+                self.responder(404, {"error": "No hay datos de ese periodo todavía."})
+                return
+            try:
+                contenido = informe.generar_bytes(**datos)
+            except Exception as e:
+                self.responder(500, {"error": f"No se pudo generar el informe: {e}"})
+                return
+            nombre = informe.nombre_archivo(SITIO, datos["inicio"], datos["fin"])
+            self.responder(200, contenido, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", {
+                "Content-Disposition": f"attachment; filename=\"informe.xlsx\"; filename*=UTF-8''{urllib.parse.quote(nombre)}"})
         else:
             self.responder(404, {"error": "No encontrado"})
 

@@ -25,7 +25,19 @@ http://localhost:8080/starlink/api/resumen ciclo actual
 http://localhost:8080/starlink/api/diario  consumo por día (?dias=45)
 http://localhost:8080/starlink/api/ciclos  ciclos anteriores
 http://localhost:8080/starlink/api/estado  última actualización y errores
+GET  /starlink/api/informe?inicio=AAAA-MM-DD  descarga el informe Excel de ese periodo
 POST /starlink/api/actualizar              fuerza una consulta ahora
+
+PLAN Y PROMEDIO SEMANAL
+El plan se toma de LIMITE_GB en configuracion.txt (500 GB por defecto). Si cambia, se edita ahí y se reinicia el portal.
+Consumo promedio semanal = promedio diario del periodo x 7.
+Presupuesto semanal = límite del plan dividido entre las semanas del periodo (500 GB en 30 días son 116.7 GB por semana).
+La tarjeta cambia a amarillo sobre 85% del presupuesto y a rojo sobre 100%.
+
+INFORME EXCEL PARA GERENCIA
+En el panel, sección Ciclos de facturación, botón Descargar informe. Se elige el periodo (28 a 28) y se baja un archivo .xlsx con
+resumen, consumo diario, comparativo con periodos anteriores y notas. Las fórmulas quedan vivas y el autor del archivo es el nombre de la PC.
+No necesita instalar nada: la librería XlsxWriter viene en la carpeta xlsxwriter (licencia BSD incluida).
 
 MONITOR DE ESTADO
 Arriba del panel hay un monitor con un ícono de pantalla que cambia según el estado.
