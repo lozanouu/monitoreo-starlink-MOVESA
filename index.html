@@ -239,7 +239,7 @@
 
   <div class="panel" id="panel-consol">
     <div class="acciones-panel">
-      <h2>Consolidado de 6 meses</h2>
+      <h2>Consolidado trimestral (3 meses)</h2>
       <span class="sub" id="cons-rango"></span>
     </div>
     <p class="consol-txt" id="cons-txt">Cargando…</p>
@@ -399,7 +399,7 @@ function pintarConsolidado(c) {
     $('cons-txt').textContent = 'Ya hay ' + c.necesarios + ' periodos cerrados. Puedes descargar el consumo de todo el tiempo en un solo Excel (resumen, gráficas, diario y caídas) o en CSV.';
   } else {
     $('cons-rango').textContent = '';
-    $('cons-txt').textContent = 'Se habilita cuando se cumplan ' + c.necesarios + ' periodos cerrados (unos 6 meses). Van ' + c.cerrados + ' de ' + c.necesarios + '.' +
+    $('cons-txt').textContent = 'Se habilita cuando se cumplan ' + c.necesarios + ' periodos cerrados (un trimestre). Van ' + c.cerrados + ' de ' + c.necesarios + '.' +
       (c.fecha_estimada ? ' Fecha estimada: ' + fmtFecha(c.fecha_estimada) + '.' : '');
   }
 }

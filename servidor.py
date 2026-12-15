@@ -87,7 +87,7 @@ DB_RUTA = CARPETA / ("datos_demo.db" if DEMO else "datos.db")
 DB_LOCK = threading.Lock()
 INFORMES_DIR = CARPETA / ("informes_demo" if DEMO else "informes")  # informes Excel archivados (periodos cerrados)
 DIAS_CAIDAS = 200  # cuánto historial de minutos se conserva para las caídas
-CONSOLIDADO_PERIODOS = max(1, int(os.environ.get("CONSOLIDADO_PERIODOS", "6")))  # el consolidado se habilita con 6 periodos cerrados (unos 6 meses)
+CONSOLIDADO_PERIODOS = max(1, int(os.environ.get("CONSOLIDADO_PERIODOS", "3")))  # el consolidado (trimestral) se habilita con 3 periodos cerrados (unos 3 meses)
 MAX_PERIODOS = 6  # cuántos periodos se muestran y se conservan archivados
 
 
@@ -545,7 +545,7 @@ def archivar_informes():
             viejo.unlink()
 
 
-# ---------------------------------------------------------------- CSV y consolidado de 6 meses
+# ---------------------------------------------------------------- CSV y consolidado trimestral (3 meses)
 TIPOS_CSV = {"diario": "consumo diario", "caidas": "caidas"}
 
 

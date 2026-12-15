@@ -43,9 +43,9 @@ Abajo del panel está el Histórico de periodos (28 a 28) con los últimos 6 per
 El archivo .xlsx trae resumen, consumo diario, comparativo, caídas y notas. Las fórmulas quedan vivas y el autor es el nombre de la PC.
 No necesita instalar nada: la librería XlsxWriter viene en la carpeta xlsxwriter (licencia BSD incluida).
 
-CSV Y CONSOLIDADO DE 6 MESES
+CSV Y CONSOLIDADO TRIMESTRAL (3 MESES)
 - Histórico: cada periodo tiene botones Excel, CSV consumo y CSV caídas. API: GET /starlink/api/csv?tipo=diario|caidas&inicio=AAAA-MM-DD
-- Panel Consolidado de 6 meses: se habilita al haber 6 periodos cerrados (cierre + 2 días de espera). Antes muestra el avance y la fecha estimada.
+- Panel Consolidado trimestral: se habilita al haber 3 periodos cerrados (cierre + 2 días de espera). Antes muestra el avance y la fecha estimada.
   Baja Excel consolidado, CSV de consumo diario y CSV de caídas. API: GET /starlink/api/consolidado?formato=xlsx|diario|caidas
 - Los CSV usan comas, UTF-8 con BOM (Excel muestra bien las tildes), fechas AAAA-MM-DD y punto decimal.
 - Tipografías: Roboto y D-DIN (versión libre de DIN) vienen incluidas. Si tienes la licencia de DIN, se puede usar en su lugar (ver fuentes/LEEME.txt).

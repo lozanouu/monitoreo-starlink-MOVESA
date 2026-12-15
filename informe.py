@@ -387,7 +387,7 @@ def crear_informe(destino, *, sitio, inicio, fin, hoy, filas, limite_gb, previos
 
 
 def crear_consolidado(destino, *, sitio, limite_gb, periodos, hoy, empresa="Motos y Vehículos S.A. (MOVESA)", nombre_pc=None):
-    """Excel consolidado de varios periodos cerrados (normalmente 6, de más antiguo a más reciente).
+    """Excel consolidado de varios periodos cerrados (normalmente 3, de más antiguo a más reciente).
 
     periodos: [{inicio, fin, filas:[(fecha, prior, estandar, nofact)], caidas: None | {eventos, resumen}}]
     """
