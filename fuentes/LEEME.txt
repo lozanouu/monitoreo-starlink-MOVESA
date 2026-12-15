@@ -6,13 +6,14 @@ El portal usa estas tipografías en este orden de respaldo:
   Roboto        para los detalles y los textos largos
   Arial, Verdana, Geneva   si no está ninguna de las anteriores
 
-ROBOTO ya viene incluida: Roboto-Regular.ttf y Roboto-Bold.ttf (licencia abierta SIL OFL, en Roboto-OFL.txt).
-No hace falta instalarla ni tener internet.
+INCLUIDAS EN EL PROYECTO (licencia abierta SIL OFL, no hay que instalar nada ni tener internet):
+  D-DIN.woff2 y D-DIN-Bold.woff2    versión libre de DIN hecha por Datto (licencia en D-DIN-OFL.txt)
+  Roboto-Regular.ttf y Roboto-Bold.ttf   (licencia en Roboto-OFL.txt)
 
-DIN es una fuente comercial y NO se incluye en el proyecto.
-Si DIN está instalada en la PC o en el equipo que abre el portal, se usa sola.
-Si no, copia aquí tus propios archivos con estos nombres exactos (necesitas la licencia de uso):
-  DIN-Bold.woff2      (o .ttf / .otf)
-  DIN-Regular.woff2   (o .ttf / .otf)
-Sin ellos se ve Arial en su lugar.
-Los archivos de DIN no se suben a GitHub porque tienen licencia: están en el .gitignore.
+D-DIN se parece mucho a DIN pero no es idéntica. La DIN original es comercial y NO se incluye.
+Si tienes la licencia de DIN y prefieres usarla, hay dos formas, y siempre gana sobre D-DIN:
+  - Que DIN esté instalada en la PC que abre el portal, o
+  - Copiar aquí tus archivos con estos nombres exactos:
+      DIN-Bold.woff2      (o .ttf / .otf)
+      DIN-Regular.woff2   (o .ttf / .otf)
+Esos archivos de DIN no se suben a GitHub porque tienen licencia (están en el .gitignore).
