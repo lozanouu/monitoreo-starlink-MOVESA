@@ -50,6 +50,16 @@ def _valor(nombre):
 CLIENT_ID = _valor("STARLINK_CLIENT_ID")
 CLIENT_SECRET = _valor("STARLINK_CLIENT_SECRET")
 SITIO = os.environ.get("NOMBRE_SITIO", "Trojes")
+
+
+def _normalizar_prefijo(texto):
+    """'starlink' o '/starlink/' -> '/starlink'. Vacío o '/' -> '' (sin subruta)."""
+    texto = texto.strip().strip("/")
+    return "/" + texto if texto else ""
+
+
+# Subruta bajo la que vive el portal. Con el valor por defecto queda en http://servidor:8080/starlink/
+PREFIJO = _normalizar_prefijo(os.environ.get("PREFIJO", "/starlink"))
 PUERTO = int(os.environ.get("PUERTO", "8080"))
 HOST = os.environ.get("HOST", "127.0.0.1")  # 127.0.0.1 = solo esta PC; 0.0.0.0 = toda la red
 MINUTOS = max(5, int(os.environ.get("MINUTOS", "30")))
@@ -333,28 +343,52 @@ class Manejador(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(datos)
 
+    def redirigir(self, destino):
+        self.send_response(301)
+        self.send_header("Location", destino)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def ruta_interna(self, ruta):
+        """Quita la subruta. Devuelve la ruta interna o None si no corresponde (ya respondió)."""
+        if not PREFIJO:
+            return ruta
+        if ruta == PREFIJO or ruta == "/":
+            self.redirigir(PREFIJO + "/")
+            return None
+        if ruta.startswith(PREFIJO + "/"):
+            return ruta[len(PREFIJO):]
+        self.responder(404, {"error": "No encontrado", "pista": f"El portal está en {PREFIJO}/"})
+        return None
+
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
         params = urllib.parse.parse_qs(url.query)
-        if url.path in ("/", "/index.html"):
+        ruta = self.ruta_interna(url.path)
+        if ruta is None:
+            return
+        if ruta in ("/", "/index.html"):
             self.responder(200, (CARPETA / "index.html").read_bytes(), "text/html; charset=utf-8")
-        elif url.path == "/api/resumen":
+        elif ruta == "/api/resumen":
             self.responder(200, resumen())
-        elif url.path == "/api/diario":
+        elif ruta == "/api/diario":
             try:
                 dias = min(400, max(1, int(params.get("dias", ["45"])[0])))
             except ValueError:
                 dias = 45
             self.responder(200, diario(dias))
-        elif url.path == "/api/ciclos":
+        elif ruta == "/api/ciclos":
             self.responder(200, ciclos())
-        elif url.path == "/api/estado":
+        elif ruta == "/api/estado":
             self.responder(200, estado())
         else:
             self.responder(404, {"error": "No encontrado"})
 
     def do_POST(self):
-        if self.path == "/api/actualizar":
+        ruta = self.ruta_interna(urllib.parse.urlparse(self.path).path)
+        if ruta is None:
+            return
+        if ruta == "/api/actualizar":
             ok, msg = actualizar()
             self.responder(200 if ok else 502, {"ok": ok, "mensaje": msg})
         else:
@@ -365,7 +399,7 @@ def principal():
     iniciar_db()
     threading.Thread(target=bucle_colector, daemon=True).start()
     servidor = ThreadingHTTPServer((HOST, PUERTO), Manejador)
-    url = f"http://localhost:{PUERTO}"
+    url = f"http://localhost:{PUERTO}{PREFIJO}/"
     print("=" * 60)
     print(f" Portal de consumo Starlink - {SITIO}")
     print(f" Abre en el navegador: {url}")

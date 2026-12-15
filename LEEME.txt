@@ -19,12 +19,13 @@ CONECTAR CON STARLINK
 Si aparece un aviso rojo copia el texto y envíalo para revisarlo (sin incluir el secret).
 
 DIRECCIONES DE LA API
-http://localhost:8080/            panel web
-http://localhost:8080/api/resumen ciclo actual
-http://localhost:8080/api/diario  consumo por día (?dias=45)
-http://localhost:8080/api/ciclos  ciclos anteriores
-http://localhost:8080/api/estado  última actualización y errores
-POST /api/actualizar              fuerza una consulta ahora
+Todo vive bajo la subruta /starlink (se cambia con PREFIJO en configuracion.txt).
+http://localhost:8080/starlink/            panel web
+http://localhost:8080/starlink/api/resumen ciclo actual
+http://localhost:8080/starlink/api/diario  consumo por día (?dias=45)
+http://localhost:8080/starlink/api/ciclos  ciclos anteriores
+http://localhost:8080/starlink/api/estado  última actualización y errores
+POST /starlink/api/actualizar              fuerza una consulta ahora
 
 NOTAS
 - Por defecto solo se puede abrir desde esta misma PC.

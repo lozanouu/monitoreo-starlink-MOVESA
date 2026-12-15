@@ -87,7 +87,7 @@ async function json(url, opciones) { const r = await fetch(url, opciones); retur
 
 async function cargar() {
   const [est, res, dia, cic] = await Promise.all([
-    json('/api/estado'), json('/api/resumen'), json('/api/diario?dias=45'), json('/api/ciclos')]);
+    json('api/estado'), json('api/resumen'), json('api/diario?dias=45'), json('api/ciclos')]);
   $('titulo').textContent = 'Consumo de internet Starlink – ' + est.sitio;
   $('b-demo').style.display = est.demo ? 'block' : 'none';
   $('b-error').style.display = est.ultimo_error ? 'block' : 'none';
@@ -116,7 +116,7 @@ async function cargar() {
 
 async function actualizarAhora() {
   const b = $('btn'); b.disabled = true; b.textContent = 'Consultando…';
-  try { await json('/api/actualizar', { method: 'POST' }); } catch (e) {}
+  try { await json('api/actualizar', { method: 'POST' }); } catch (e) {}
   await cargar();
   b.disabled = false; b.textContent = 'Actualizar ahora';
 }
