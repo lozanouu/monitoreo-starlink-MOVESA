@@ -4,21 +4,37 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Consumo de internet Starlink</title>
+<script>
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('tema'); } catch (e) {}
+    if (t !== 'claro' && t !== 'oscuro') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro';
+    document.documentElement.setAttribute('data-tema', t);
+  })();
+</script>
 <style>
-  :root { --fondo:#f4f5f7; --tarjeta:#fff; --texto:#1f2937; --suave:#6b7280; --borde:#e5e7eb;
-          --prior:#2563eb; --estand:#0d9488; --nofact:#9ca3af; --alerta:#b91c1c; }
+  :root { color-scheme:light; --fondo:#f4f5f7; --tarjeta:#fff; --texto:#1f2937; --suave:#6b7280; --borde:#e5e7eb;
+          --prior:#2563eb; --estand:#0d9488; --nofact:#9ca3af; --alerta:#b91c1c;
+          --demo-fondo:#fef3c7; --demo-texto:#92400e; --err-fondo:#fee2e2;
+          --tip-fondo:#111827; --tip-texto:#fff; --btn-texto:#fff; }
+  :root[data-tema="oscuro"] { color-scheme:dark; --fondo:#0f172a; --tarjeta:#1e293b; --texto:#e5e7eb; --suave:#94a3b8; --borde:#334155;
+          --prior:#3b82f6; --estand:#14b8a6; --nofact:#64748b; --alerta:#fecaca;
+          --demo-fondo:#422006; --demo-texto:#fde68a; --err-fondo:#450a0a;
+          --tip-fondo:#f1f5f9; --tip-texto:#0f172a; }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:Segoe UI,system-ui,sans-serif; background:var(--fondo); color:var(--texto); }
+  body { transition:background .15s, color .15s; margin:0; font-family:Segoe UI,system-ui,sans-serif; background:var(--fondo); color:var(--texto); }
   header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;
            padding:16px 24px; background:var(--tarjeta); border-bottom:1px solid var(--borde); }
   h1 { font-size:20px; margin:0; }
   .sub { color:var(--suave); font-size:13px; }
-  button { background:var(--prior); color:#fff; border:0; border-radius:6px; padding:8px 14px; font-size:14px; cursor:pointer; }
+  .botones { display:flex; gap:8px; }
+  button.sec { background:transparent; color:var(--texto); border:1px solid var(--borde); }
+  button { background:var(--prior); color:var(--btn-texto); border:0; border-radius:6px; padding:8px 14px; font-size:14px; cursor:pointer; }
   button:disabled { opacity:.6; cursor:default; }
   main { max-width:1100px; margin:0 auto; padding:20px 24px 40px; }
   .banner { padding:10px 14px; border-radius:6px; margin-bottom:14px; font-size:14px; display:none; }
-  .demo { background:#fef3c7; color:#92400e; }
-  .error { background:#fee2e2; color:var(--alerta); }
+  .demo { background:var(--demo-fondo); color:var(--demo-texto); }
+  .error { background:var(--err-fondo); color:var(--alerta); }
   .tarjetas { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin-bottom:20px; }
   .tarjeta { background:var(--tarjeta); border:1px solid var(--borde); border-radius:8px; padding:14px 16px; }
   .tarjeta .t { font-size:12px; color:var(--suave); text-transform:uppercase; letter-spacing:.04em; }
@@ -32,7 +48,7 @@
   .leyenda i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
   #lienzo-caja { position:relative; }
   canvas { width:100%; height:280px; display:block; }
-  #tip { position:absolute; pointer-events:none; background:#111827; color:#fff; font-size:12px; padding:6px 8px;
+  #tip { position:absolute; pointer-events:none; background:var(--tip-fondo); color:var(--tip-texto); font-size:12px; padding:6px 8px;
          border-radius:4px; display:none; white-space:nowrap; z-index:2; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
   th, td { text-align:right; padding:7px 8px; border-bottom:1px solid var(--borde); }
@@ -46,7 +62,10 @@
     <h1 id="titulo">Consumo de internet Starlink</h1>
     <div class="sub" id="actualizado">Cargando…</div>
   </div>
-  <button id="btn" onclick="actualizarAhora()">Actualizar ahora</button>
+  <div class="botones">
+    <button id="btn-tema" class="sec" onclick="alternarTema()" aria-label="Cambiar entre modo claro y oscuro">Modo oscuro</button>
+    <button id="btn" onclick="actualizarAhora()">Actualizar ahora</button>
+  </div>
 </header>
 <main>
   <div class="banner demo" id="b-demo">MODO DEMO: estos datos son inventados. Falta configurar las credenciales de Starlink en el archivo configuracion.txt</div>
@@ -121,8 +140,21 @@ async function actualizarAhora() {
   b.disabled = false; b.textContent = 'Actualizar ahora';
 }
 
+// ---- modo claro / oscuro
+const raiz = document.documentElement;
+function aplicarTema(t, guardar) {
+  raiz.setAttribute('data-tema', t);
+  $('btn-tema').textContent = t === 'oscuro' ? 'Modo claro' : 'Modo oscuro';
+  if (guardar) { try { localStorage.setItem('tema', t); } catch (e) {} }
+  dibujar();
+}
+function alternarTema() { aplicarTema(raiz.getAttribute('data-tema') === 'oscuro' ? 'claro' : 'oscuro', true); }
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+  let guardado = null; try { guardado = localStorage.getItem('tema'); } catch (x) {}
+  if (!guardado) aplicarTema(e.matches ? 'oscuro' : 'claro', false);  // sigue al sistema si no eligió nada
+});
+
 // ---- gráfica de barras apiladas (sin librerías externas)
-const colores = { p: '#2563eb', s: '#0d9488', n: '#9ca3af' };
 let geom = null;
 
 function dibujar() {
@@ -130,6 +162,7 @@ function dibujar() {
   const w = cv.clientWidth, h = cv.clientHeight;
   cv.width = w * dpr; cv.height = h * dpr;
   const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+  const css = getComputedStyle(raiz), col = n => css.getPropertyValue(n).trim();
   if (!datosDiarios.length) { geom = null; return; }
   const izq = 44, der = 8, arr = 8, aba = 26;
   const total = d => d.prioridad_gb + d.estandar_gb + d.nofact_gb;
@@ -137,7 +170,7 @@ function dibujar() {
   const crudo = max / 4, mag = Math.pow(10, Math.floor(Math.log10(crudo)));
   const tope = 4 * mag * [1, 2, 2.5, 5, 10].find(m => m * mag >= crudo);
   const ancho = (w - izq - der) / datosDiarios.length, alto = h - arr - aba;
-  g.font = '11px Segoe UI, sans-serif'; g.fillStyle = '#6b7280'; g.strokeStyle = '#e5e7eb';
+  g.font = '11px Segoe UI, sans-serif'; g.fillStyle = col('--suave'); g.strokeStyle = col('--borde');
   for (let i = 0; i <= 4; i++) {
     const y = arr + alto - alto * i / 4;
     g.beginPath(); g.moveTo(izq, y); g.lineTo(w - der, y); g.stroke();
@@ -145,11 +178,11 @@ function dibujar() {
   }
   datosDiarios.forEach((d, i) => {
     let y = arr + alto; const x = izq + i * ancho + ancho * 0.12, bw = ancho * 0.76;
-    [['prioridad_gb', colores.p], ['estandar_gb', colores.s], ['nofact_gb', colores.n]].forEach(([k, c]) => {
+    [['prioridad_gb', col('--prior')], ['estandar_gb', col('--estand')], ['nofact_gb', col('--nofact')]].forEach(([k, c]) => {
       const hh = alto * d[k] / tope; g.fillStyle = c; g.fillRect(x, y - hh, bw, hh); y -= hh;
     });
     if (i % Math.ceil(datosDiarios.length / 9) === 0) {
-      g.fillStyle = '#6b7280'; g.textAlign = 'center'; g.fillText(d.fecha.slice(5), x + bw / 2, h - 8);
+      g.fillStyle = col('--suave'); g.textAlign = 'center'; g.fillText(d.fecha.slice(5), x + bw / 2, h - 8);
     }
   });
   geom = { izq, ancho, w, h };
@@ -168,6 +201,7 @@ $('grafica').addEventListener('mousemove', ev => {
 $('grafica').addEventListener('mouseleave', () => $('tip').style.display = 'none');
 window.addEventListener('resize', dibujar);
 
+aplicarTema(raiz.getAttribute('data-tema'), false);
 cargar();
 setInterval(cargar, 60000);
 </script>
