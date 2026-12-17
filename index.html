@@ -153,6 +153,9 @@
   .etiqueta { display:inline-block; padding:1px 8px; border-radius:10px; font-family:var(--f-roboto); font-size:11px; border:1px solid var(--borde); color:var(--suave); }
   .etiqueta.vivo { border-color:var(--alerta); color:var(--alerta); }
   .tabla-ancha { overflow-x:auto; }
+  /* Panel con scroll: muestra hasta 10 filas y el resto se ve desplazándose. La altura exacta la calcula ajustarScroll(). */
+  .scroll-filas { overflow-y:auto; overflow-x:auto; scrollbar-width:thin; scrollbar-color:var(--suave) transparent; }
+  .scroll-filas thead th { position:sticky; top:0; z-index:1; background:var(--tarjeta); box-shadow:0 1px 0 var(--borde); }
   #tabla-ciclos td:first-child { white-space:nowrap; }
   td small { display:block; font-family:var(--f-roboto); font-size:11px; color:var(--suave); }
   .sube { color:var(--alerta); } .baja { color:#16a34a; }
@@ -251,7 +254,7 @@
         <div class="tarjeta"><div class="t">Disponibilidad</div><div class="v" id="cai-disp">–</div><div class="d" id="cai-disp-d"></div></div>
         <div class="tarjeta"><div class="t">Caída más larga</div><div class="v" id="cai-max">–</div><div class="d">en el periodo</div></div>
       </div>
-      <div class="tabla-ancha"><table><thead><tr><th>Inicio</th><th>Fin</th><th>Duración</th><th>Tipo</th></tr></thead>
+      <div class="tabla-ancha scroll-filas" id="scroll-caidas"><table><thead><tr><th>Inicio</th><th>Fin</th><th>Duración</th><th>Tipo</th></tr></thead>
       <tbody id="tabla-caidas"></tbody></table></div>
       <div class="sub" id="cai-pie" style="margin-top:8px"></div>
     </div>
@@ -455,6 +458,7 @@ function pintarCaidas(c) {
   $('tabla-caidas').innerHTML = c.eventos.length ? c.eventos.map(e =>
     `<tr><td>${e.inicio}</td><td>${e.en_curso ? '<span class="etiqueta vivo">Sigue en curso</span>' : e.fin}</td><td>${dur(e.minutos)}</td><td>${TIPO_CAIDA[e.tipo] || e.tipo}</td></tr>`).join('')
     : '<tr><td colspan="4" style="text-align:center;color:var(--suave)">Sin caídas registradas en este periodo.</td></tr>';
+  ajustarScroll($('scroll-caidas'), 10);
   $('cai-pie').textContent = (c.total_eventos > c.eventos.length ? 'Se muestran las ' + c.eventos.length + ' más recientes de ' + c.total_eventos + '. ' : '') +
     'Cobertura del monitoreo: ' + r.cobertura + '% del periodo (si es menor a 100%, el portal estuvo apagado y esos minutos no se pudieron medir).';
 }
@@ -531,6 +535,20 @@ async function actualizarAhora() {
   b.disabled = false; b.textContent = 'Actualizar ahora';
 }
 
+// ---- panel con scroll: deja visibles `max` filas (más el encabezado); el resto se ve desplazándose
+function ajustarScroll(caja, max) {
+  const filas = caja.querySelectorAll('tbody tr');
+  const cab = caja.querySelector('thead');
+  if (!cab || cab.offsetHeight === 0) return;           // panel oculto (vista simple): se ajusta al mostrarlo
+  if (filas.length <= max) { caja.style.maxHeight = ''; return; }
+  let alto = cab.offsetHeight;
+  for (let i = 0; i < max; i++) alto += filas[i].offsetHeight;
+  caja.style.maxHeight = Math.ceil(alto) + 'px';
+}
+function ajustarScrollTodos() { ajustarScroll($('scroll-caidas'), 10); }
+window.addEventListener('resize', ajustarScrollTodos);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(ajustarScrollTodos);
+
 // ---- vista simple / vista avanzada
 function aplicarVista(v, guardar) {
   raiz.setAttribute('data-vista', v);
@@ -540,6 +558,7 @@ function aplicarVista(v, guardar) {
   $('vl-simple').classList.toggle('act', !av);
   if (guardar) { try { localStorage.setItem('vista', v); } catch (e) {} }
   dibujar();
+  ajustarScrollTodos();
 }
 function alternarVista() { aplicarVista(raiz.getAttribute('data-vista') === 'simple' ? 'avanzada' : 'simple', true); }
 
