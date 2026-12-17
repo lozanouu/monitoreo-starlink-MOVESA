@@ -3,14 +3,15 @@
 Starlink NO entrega un dato de "caída". Se infiere de la telemetría de la antena, que llega cada 15 segundos:
 - Pérdida: el promedio de pings perdidos del minuto es de 90% o más (hay señal de la antena pero no sale a internet).
 - Sin señal: la antena dejó de reportar durante casi todo el minuto (apagada, sin internet o sin energía).
-Una caída es una racha de minutos seguidos con alguno de esos dos estados, y dura al menos CAIDA_MINIMA_MIN minutos.
+Una caída es una racha de minutos seguidos con alguno de esos dos estados, y dura más de 5 minutos (CAIDA_MINIMA_MIN = 6).
 """
+import os
 import random
 from datetime import datetime, timedelta, timezone
 
 UMBRAL_PERDIDA = 0.90      # fracción de pings perdidos del minuto para considerarlo caído
 SILENCIOS_MIN = 3          # consultas vacías (de ~15 s) en el minuto para considerarlo "sin señal"
-CAIDA_MINIMA_MIN = 2       # duración mínima para contarlo como caída (evita parpadeos de 1 minuto)
+CAIDA_MINIMA_MIN = max(1, int(os.environ.get("CAIDA_MINIMA_MIN", "6")))  # solo cuentan las caídas de más de 5 minutos seguidos
 FMT = "%Y-%m-%dT%H:%M"
 
 

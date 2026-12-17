@@ -59,7 +59,7 @@ Sección Caídas del servicio en el panel y hoja Caídas en el informe Excel.
 Starlink no informa caídas. Se infieren de la telemetría de la antena (una muestra cada 15 segundos), que el portal lee sin parar:
 - Pérdida de conexión: se perdió 90% o más de los pings durante el minuto.
 - Antena sin señal: la antena casi no reportó durante el minuto (apagada, sin internet o sin energía).
-Una caída son 2 minutos o más seguidos. La disponibilidad se calcula solo con los minutos que el portal pudo medir.
+Solo se cuentan las caídas de más de 5 minutos seguidos. La disponibilidad se calcula solo con los minutos que el portal pudo medir.
 IMPORTANTE:
 1. La cuenta de servicio necesita el permiso Device telemetry en modo lectura (View). Sin él el panel lo avisa en rojo.
 2. Starlink guarda la telemetría solo 8 horas. Si el portal pasa apagado más de eso, esos minutos no se recuperan y bajan la cobertura.

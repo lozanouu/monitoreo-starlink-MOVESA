@@ -185,7 +185,7 @@ def crear_informe(destino, *, sitio, inicio, fin, hoy, filas, limite_gb, previos
         TIPOS = {"perdida": "Pérdida de conexión", "sin_senal": "Antena sin señal", "mixto": "Mixto"}
         cai.merge_range("A1:F1", "Caídas del servicio", F(bold=True, font_size=14, font_color="white", bg_color=NAVY, valign="vcenter"))
         cai.set_row(0, 26)
-        cai.merge_range("A2:F2", "Se infieren de la telemetría de la antena. Una caída dura 2 minutos o más seguidos.",
+        cai.merge_range("A2:F2", "Se infieren de la telemetría de la antena. Solo se cuentan las caídas de más de 5 minutos seguidos.",
                         F(italic=True, font_size=9, font_color="#6B7280"))
         cai.write("A3", "Resumen del periodo", F(bold=True, font_size=12, font_color=NAVY))
         lab = F(bold=True, bg_color=CLARO, border=1, border_color=BORDE)
@@ -375,7 +375,7 @@ def crear_informe(destino, *, sitio, inicio, fin, hoy, filas, limite_gb, previos
         ("Consumo promedio semanal", "Promedio diario por 7. Se compara con el presupuesto semanal, que es el límite del plan dividido entre las semanas del periodo."),
         ("Contra periodo anterior", "Variación porcentual del promedio diario prioritario frente al periodo inmediato anterior."),
         ("Caídas", "Starlink no informa caídas: se infieren de la telemetría de la antena (una muestra cada 15 s). Un minuto cuenta como caído si se perdió 90% o más de los pings, "
-                   "o si la antena casi no reportó. Una caída son 2 minutos o más seguidos. Los minutos con el portal apagado no se pueden medir y bajan la cobertura. Hoja presente solo si hay datos del periodo."),
+                   "o si la antena casi no reportó. Solo se cuentan las caídas de más de 5 minutos seguidos. Los minutos con el portal apagado no se pueden medir y bajan la cobertura. Hoja presente solo si hay datos del periodo."),
         ("Colores", "Texto azul = dato de entrada. Texto negro = fórmula. Fondo amarillo = dato destacado."),
         ("Generado por", f"Portal de consumo Starlink desde la computadora {nombre_pc}."),
     ]
@@ -435,7 +435,7 @@ def crear_consolidado(destino, *, sitio, limite_gb, periodos, hoy, empresa="Moto
     if cai:
         cai.merge_range("A1:E1", "Caídas de los periodos medidos", F(bold=True, font_size=14, font_color="white", bg_color=NAVY, valign="vcenter"))
         cai.set_row(0, 26)
-        cai.write("A2", "Solo hay datos desde que el portal empezó a recibir telemetría de la antena. Una caída dura 2 minutos o más seguidos.", nota)
+        cai.write("A2", "Solo hay datos desde que el portal empezó a recibir telemetría de la antena. Solo se cuentan las caídas de más de 5 minutos seguidos.", nota)
         for i, t in enumerate(["N.º periodo", "Inicio", "Fin", "Duración (min)", "Tipo"]):
             cai.write(3, i, t, enc)
         TIPOS = {"perdida": "Pérdida de conexión", "sin_senal": "Antena sin señal", "mixto": "Mixto"}
@@ -600,7 +600,7 @@ def crear_consolidado(destino, *, sitio, limite_gb, periodos, hoy, empresa="Moto
         ("Límite del plan", f"{limite_gb:g} GB de datos prioritarios por periodo (celda B5 de Resumen, se puede corregir)."),
         ("Promedio diario y semanal", "Prioritario del periodo entre sus días. El semanal es el diario por 7. Con estos promedios se puede comparar un periodo de 28 días contra uno de 31."),
         ("Variación", "Cambio porcentual del promedio diario contra el periodo anterior de la tabla."),
-        ("Caídas", "Se infieren de la telemetría de la antena (una muestra cada 15 s); una caída son 2 minutos o más seguidos. Starlink no guarda historial, por eso solo hay datos desde que el portal empezó a medir: los periodos anteriores dicen «Sin medir»."),
+        ("Caídas", "Se infieren de la telemetría de la antena (una muestra cada 15 s); solo se cuentan las caídas de más de 5 minutos seguidos. Starlink no guarda historial, por eso solo hay datos desde que el portal empezó a medir: los periodos anteriores dicen «Sin medir»."),
         ("Colores", "Texto azul = dato de entrada. Texto negro = fórmula."),
         ("Generado por", f"Portal de consumo Starlink desde la computadora {nombre_pc}."),
     ]
