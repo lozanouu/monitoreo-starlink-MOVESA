@@ -5,8 +5,11 @@ Las fórmulas se escriben junto con su resultado ya calculado para que se vean b
 visores que no recalculan (vista previa del correo o del teléfono).
 """
 import io
+import json
 import re
 import socket
+import zipfile
+import xml.etree.ElementTree as ET
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -31,6 +34,43 @@ def serial(d):
 def nombre_archivo(sitio, inicio, fin):
     base = f"Informe consumo Starlink {sitio} {inicio:%Y-%m-%d} a {fin:%Y-%m-%d}"
     return re.sub(r"[^\w .\-]", "", base, flags=re.UNICODE) + ".xlsx"
+
+
+# ---------------------------------------------------------------- caídas como metadato del archivo
+# Excel limita cada propiedad de texto a 255 caracteres, así que el arreglo JSON se parte en trozos.
+_PREFIJO_META = "caidas_json_"
+_TROZO_META = 240
+
+
+def guardar_caidas_metadato(wb, eventos):
+    """Guarda las caídas como metadato: arreglo JSON [[inicio local "AAAA-MM-DD HH:MM", minutos], ...].
+
+    Solo documenta fecha, hora de inicio y duración. Se ve en Archivo > Información > Propiedades avanzadas > Personalizado.
+    """
+    arreglo = [[e["inicio"].strftime("%Y-%m-%d %H:%M"), int(e["minutos"])] for e in sorted(eventos, key=lambda e: e["inicio"])]
+    texto = json.dumps(arreglo, separators=(",", ":"))
+    wb.set_custom_property("caidas_formato", "JSON [[inicio local AAAA-MM-DD HH:MM, minutos]]; trozos en caidas_json_NNN")
+    wb.set_custom_property("caidas_total", len(arreglo))
+    for k in range(0, len(texto), _TROZO_META):
+        wb.set_custom_property(f"{_PREFIJO_META}{k // _TROZO_META + 1:03d}", texto[k:k + _TROZO_META])
+
+
+def leer_caidas_metadato(origen):
+    """Lee el arreglo de caídas guardado en un .xlsx (ruta o bytes). Devuelve [(datetime inicio, minutos)] o None si no tiene."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(origen) if isinstance(origen, (bytes, bytearray)) else origen)
+        raiz = ET.fromstring(z.read("docProps/custom.xml"))
+    except (KeyError, FileNotFoundError, zipfile.BadZipFile, ET.ParseError):
+        return None
+    trozos = {}
+    for prop in raiz:
+        nombre = prop.get("name", "")
+        if nombre.startswith(_PREFIJO_META):
+            trozos[nombre] = "".join(prop.itertext())
+    if not trozos and not any(p.get("name") == "caidas_total" for p in raiz):
+        return None
+    texto = "".join(trozos[k] for k in sorted(trozos)) or "[]"
+    return [(datetime.strptime(f, "%Y-%m-%d %H:%M"), int(m)) for f, m in json.loads(texto)]
 
 
 def generar_bytes(**datos):
@@ -81,6 +121,8 @@ def crear_informe(destino, *, sitio, inicio, fin, hoy, filas, limite_gb, previos
         "author": nombre_pc,          # el creador del archivo es el nombre de la computadora que lo genera
         "company": empresa,
     })
+    if caidas is not None:
+        guardar_caidas_metadato(wb, caidas["eventos"])
 
     def F(**kw):
         return wb.add_format(kw)
@@ -375,7 +417,7 @@ def crear_informe(destino, *, sitio, inicio, fin, hoy, filas, limite_gb, previos
         ("Consumo promedio semanal", "Promedio diario por 7. Se compara con el presupuesto semanal, que es el límite del plan dividido entre las semanas del periodo."),
         ("Contra periodo anterior", "Variación porcentual del promedio diario prioritario frente al periodo inmediato anterior."),
         ("Caídas", "Starlink no informa caídas: se infieren de la telemetría de la antena (una muestra cada 15 s). Un minuto cuenta como caído si se perdió 90% o más de los pings, "
-                   "o si la antena casi no reportó. Solo se cuentan las caídas de más de 5 minutos seguidos. Los minutos con el portal apagado no se pueden medir y bajan la cobertura. Hoja presente solo si hay datos del periodo."),
+                   "o si la antena casi no reportó. Solo se cuentan las caídas de más de 5 minutos seguidos. Los minutos con el portal apagado no se pueden medir y bajan la cobertura. La lista de caídas (fecha, hora y duración) también queda guardada como metadato del archivo. Hoja presente solo si hay datos del periodo."),
         ("Colores", "Texto azul = dato de entrada. Texto negro = fórmula. Fondo amarillo = dato destacado."),
         ("Generado por", f"Portal de consumo Starlink desde la computadora {nombre_pc}."),
     ]
@@ -397,6 +439,8 @@ def crear_consolidado(destino, *, sitio, limite_gb, periodos, hoy, empresa="Moto
     wb.set_properties({"title": f"Consumo consolidado de {n} periodos - Starlink {sitio}",
                        "subject": f"Del {periodos[0]['inicio']:%d/%m/%Y} al {periodos[-1]['fin']:%d/%m/%Y}",
                        "author": nombre_pc, "company": empresa})
+    if any(p["caidas"] for p in periodos):
+        guardar_caidas_metadato(wb, [e for p in periodos if p["caidas"] for e in p["caidas"]["eventos"]])
     F = lambda **kw: wb.add_format(kw)
     res, dia = wb.add_worksheet("Resumen"), wb.add_worksheet("Diario")
     hay_cai = any(p["caidas"] for p in periodos)
@@ -600,7 +644,7 @@ def crear_consolidado(destino, *, sitio, limite_gb, periodos, hoy, empresa="Moto
         ("Límite del plan", f"{limite_gb:g} GB de datos prioritarios por periodo (celda B5 de Resumen, se puede corregir)."),
         ("Promedio diario y semanal", "Prioritario del periodo entre sus días. El semanal es el diario por 7. Con estos promedios se puede comparar un periodo de 28 días contra uno de 31."),
         ("Variación", "Cambio porcentual del promedio diario contra el periodo anterior de la tabla."),
-        ("Caídas", "Se infieren de la telemetría de la antena (una muestra cada 15 s); solo se cuentan las caídas de más de 5 minutos seguidos. Starlink no guarda historial, por eso solo hay datos desde que el portal empezó a medir: los periodos anteriores dicen «Sin medir»."),
+        ("Caídas", "Se infieren de la telemetría de la antena (una muestra cada 15 s); solo se cuentan las caídas de más de 5 minutos seguidos. Starlink no guarda historial, por eso solo hay datos desde que el portal empezó a medir: los periodos anteriores dicen «Sin medir». La lista de caídas (fecha, hora y duración) también queda guardada como metadato del archivo."),
         ("Colores", "Texto azul = dato de entrada. Texto negro = fórmula."),
         ("Generado por", f"Portal de consumo Starlink desde la computadora {nombre_pc}."),
     ]
